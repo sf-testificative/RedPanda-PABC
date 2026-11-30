@@ -20,8 +20,8 @@
 #include <QMap>
 #include <QObject>
 #include <QPixmap>
+#include <QList>
 #include <memory>
-#include "parser/parserutils.h"
 
 struct IconSet {
     QString name;
@@ -43,27 +43,6 @@ public:
         GUTTER_BREAKPOINT,
         GUTTER_ACTIVEBREAKPOINT,
         GUTTER_BOOKMARK,
-
-        PARSER_TYPE,
-        PARSER_CLASS,
-        PARSER_NAMESPACE,
-        PARSER_DEFINE,
-        PARSER_ENUM,
-        PARSER_GLOBAL_METHOD,
-        PARSER_INHERITED_PROTECTED_METHOD,
-        PARSER_INHERITED_METHOD,
-        PARSER_PROTECTED_METHOD,
-        PARSER_PUBLIC_METHOD,
-        PARSER_PRIVATE_METHOD,
-        PARSER_GLOBAL_VAR,
-        PARSER_INHERITED_PROTECTD_VAR,
-        PARSER_INHERITED_VAR,
-        PARSER_PROTECTED_VAR,
-        PARSER_PUBLIC_VAR,
-        PARSER_PRIVATE_VAR,
-        PARSER_KEYWORD,
-        PARSER_CODE_SNIPPET,
-        PARSER_LOCAL_VAR,
 
         FILESYSTEM_GIT,
         FILESYSTEM_FOLDER,
@@ -199,7 +178,6 @@ public:
     explicit IconsManager(QObject *parent = nullptr);
 
     void updateEditorGutterIcons(const QString& iconSet, int size);
-    void updateParserIcons(const QString& iconSet, int size);
     void updateActionIcons(const QString& iconSet, int size);
     void updateFileSystemIcons(const QString& iconSet, int size);
 
@@ -215,9 +193,6 @@ public:
 
     void prepareCustomIconSet(const QString &customIconSet);
 
-    QPixmap getPixmapForStatement(PStatement statement);
-    QPixmap getPixmapForStatement(PStatement statement, int size);
-
     const QString iconSetsFolder() const;
     void setIconSetsFolder(const QString &newIconSetsFolder);
 
@@ -227,8 +202,6 @@ public:
 
 private:
     void updateMakeDisabledIconDarker(const QString& iconset);
-    void updateParserIcons(QMap<IconName,PPixmap> &iconPixmaps, const QString& iconSet, int size);
-    QPixmap getPixmapForStatement(const QMap<IconName,PPixmap> &iconPixmaps, PStatement statement);
     PPixmap getPixmap(const QMap<IconName,PPixmap> &iconPixmaps, IconName iconName) const;
 signals:
     void actionIconsUpdated();
@@ -238,11 +211,6 @@ private:
     QSize mActionIconSize;
     QString mIconSetTemplate;
     QString mIconSetsFolder;
-    QString mParserIconSet;
-    int mParserIconSize;
-    QString mCachedParserIconSet;
-    int mCachedParserIconSize;
-    QMap<IconName,PPixmap> mCachedParserIconPixmaps;
 
     bool mMakeDisabledIconDarker;
 };

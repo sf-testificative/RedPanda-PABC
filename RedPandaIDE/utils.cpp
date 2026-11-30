@@ -14,7 +14,6 @@
 #include "settings.h"
 #include "mainwindow.h"
 #include "project.h"
-#include "parser/cppparser.h"
 #include "compiler/executablerunner.h"
 #include <QComboBox>
 #include "utils/escape.h"
@@ -139,6 +138,23 @@ FileType getFileType(const QString &filename)
     return FileType::Pas;
 }
 
+bool isHFile(const QString &filename)
+{
+    FileType type = getFileType(filename);
+    return type == FileType::CHeader || type == FileType::CppHeader;
+}
+
+bool isCFile(const QString &filename)
+{
+    FileType type = getFileType(filename);
+    return type == FileType::CSource || type == FileType::CppSource;
+}
+
+bool isCppFile(const QString &filename)
+{
+    return getFileType(filename) == FileType::CppSource;
+}
+
 bool programHasConsole(const QString & filename)
 {
 #ifdef Q_OS_WIN
@@ -254,83 +270,6 @@ QMap<QString, QString> devCppMacroVariables()
     }
 
     return result;
-}
-
-void resetCppParser(std::shared_ptr<CppParser> parser, int compilerSetIndex)
-{
-    if (!parser)
-        return;
-    // Configure parser
-    parser->resetParser();
-    parser->setEnabled(true);
-    parser->setParseGlobalHeaders(true);
-    parser->setParseLocalHeaders(true);
-
-    // Set options depending on the current compiler set
-    if (compilerSetIndex<0) {
-        compilerSetIndex=pSettings->compilerSets().defaultIndex();
-    }
-    Settings::PCompilerSet compilerSet = pSettings->compilerSets().getSet(compilerSetIndex);
-#ifdef ENABLE_SDCC
-    if (compilerSet && compilerSet->compilerType()==CompilerType::SDCC)
-        parser->setLanguage(ParserLanguage::SDCC);
-#endif
-    parser->clearIncludePaths();
-    bool isCpp = parser->language()==ParserLanguage::CPlusPlus;
-    if (compilerSet) {
-        if (isCpp) {
-            foreach  (const QString& file,compilerSet->CppIncludeDirs()) {
-                parser->addIncludePath(file);
-            }
-        }
-        foreach  (const QString& file,compilerSet->CIncludeDirs()) {
-            parser->addIncludePath(file);
-        }
-        if (isCpp) {
-            foreach  (const QString& file,compilerSet->defaultCppIncludeDirs()) {
-                parser->addIncludePath(file);
-            }
-        }
-        foreach  (const QString& file,compilerSet->defaultCIncludeDirs()) {
-            parser->addIncludePath(file);
-        }
-        // Set defines
-        for (QString define:compilerSet->defines(parser->language()==ParserLanguage::CPlusPlus)) {
-            parser->addHardDefineByLine(define);
-        }
-//        // add a Red Pand C++ 's own macro
-//        parser->addHardDefineByLine("#define EGE_FOR_AUTO_CODE_COMPLETETION_ONLY");
-        // add C/C++ default macro
-        parser->addHardDefineByLine("#define __FILE__  1");
-        parser->addHardDefineByLine("#define __LINE__  1");
-        parser->addHardDefineByLine("#define __DATE__  1");
-        parser->addHardDefineByLine("#define __TIME__  1");
-    }
-    parser->parseHardDefines();
-    pMainWindow->disconnect(parser.get(),
-                            &CppParser::onStartParsing,
-                            pMainWindow,
-                            &MainWindow::onStartParsing);
-    pMainWindow->disconnect(parser.get(),
-                            &CppParser::onProgress,
-                            pMainWindow,
-                            &MainWindow::onParserProgress);
-    pMainWindow->disconnect(parser.get(),
-                            &CppParser::onEndParsing,
-                            pMainWindow,
-                            &MainWindow::onEndParsing);
-    pMainWindow->connect(parser.get(),
-                            &CppParser::onStartParsing,
-                            pMainWindow,
-                            &MainWindow::onStartParsing);
-    pMainWindow->connect(parser.get(),
-                            &CppParser::onProgress,
-                            pMainWindow,
-                            &MainWindow::onParserProgress);
-    pMainWindow->connect(parser.get(),
-                            &CppParser::onEndParsing,
-                            pMainWindow,
-                            &MainWindow::onEndParsing);
 }
 
 int getNewFileNumber()

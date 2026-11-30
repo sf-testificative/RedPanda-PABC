@@ -135,12 +135,13 @@ FileType getFileType(const QString& filename);
 
 bool programHasConsole(const QString& filename);
 
+bool isHFile(const QString& filename);
+bool isCFile(const QString& filename);
+bool isCppFile(const QString& filename);
+
 QString parseMacros(const QString& s);
 QString parseMacros(const QString& s, const QMap<QString, QString>& variables);
 QMap<QString, QString> devCppMacroVariables();
-
-class CppParser;
-void resetCppParser(std::shared_ptr<CppParser> parser, int compilerSetIndex=-1);
 
 int getNewFileNumber();
 

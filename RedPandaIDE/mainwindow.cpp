@@ -74,7 +74,6 @@
 #include "problems/freeprojectsetformat.h"
 #include "widgets/ojproblempropertywidget.h"
 #include "iconsmanager.h"
-#include "widgets/newclassdialog.h"
 #include "widgets/newheaderdialog.h"
 
 #include "compiler/externalcompilermanager.h"
@@ -104,7 +103,6 @@
 #include "settingsdialog/settingsdialog.h"
 #include "compiler/programrunner.h"
 #include <qsynedit/document.h>
-#include "cpprefacter.h"
 
 #include "widgets/newprojectunitdialog.h"
 #include "widgets/searchinfiledialog.h"
@@ -274,14 +272,6 @@ MainWindow::MainWindow(QWidget *parent)
             this, &MainWindow::onDebugMemoryAddressInput);
 
     mTodoParser = std::make_shared<TodoParser>();
-    mSymbolUsageManager = std::make_shared<SymbolUsageManager>();
-    try {
-        mSymbolUsageManager->load();
-    } catch (FileError &e) {
-        QMessageBox::warning(nullptr,
-                         tr("Error"),
-                         e.reason());
-    }
 
     mCodeSnippetManager = std::make_shared<CodeSnippetsManager>();
     try {
@@ -396,29 +386,12 @@ MainWindow::MainWindow(QWidget *parent)
     connect(ui->cbFilesPath, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &MainWindow::onFilesViewPathChanged);
 
-    //class browser
-    ui->classBrowser->setUniformRowHeights(true);
-    m=ui->classBrowser->selectionModel();
-    ui->classBrowser->setModel(&mClassBrowserModel);
-    delete m;
-
-    connect(&mClassBrowserModel, &ClassBrowserModel::refreshStarted,
-            this, &MainWindow::onClassBrowserRefreshStart);
-    connect(&mClassBrowserModel, &ClassBrowserModel::refreshEnd,
-            this, &MainWindow::onClassBrowserRefreshEnd);
-
     connect(&mFileSystemWatcher,&QFileSystemWatcher::fileChanged,
             this, &MainWindow::onFileChanged);
     connect(&mFileSystemWatcher,&QFileSystemWatcher::directoryChanged,
             this, &MainWindow::onDirChanged);
 
-    mStatementColors = std::make_shared<QHash<StatementKind, PColorSchemeItem> >();
     mCompletionPopup = std::make_shared<CodeCompletionPopup>();
-    mCompletionPopup->setColors(mStatementColors);
-    mHeaderCompletionPopup = std::make_shared<HeaderCompletionPopup>();
-    mFunctionTip = std::make_shared<FunctionTooltipWidget>();
-
-    mClassBrowserModel.setColors(mStatementColors);
 
     connect(&mAutoSaveTimer, &QTimer::timeout,
             this, &MainWindow::onAutoSaveTimeout);
@@ -595,7 +568,6 @@ void MainWindow::updateEditorActions(const Editor *e)
     ui->menuCode->menuAction()->setVisible(mEditorList->pageCount()>0);
     ui->menuEdit->menuAction()->setVisible(mEditorList->pageCount()>0);
     ui->menuSelection->menuAction()->setVisible(mEditorList->pageCount()>0);
-    ui->menuRefactor->menuAction()->setVisible(mEditorList->pageCount()>0);
 
     //it's not a compile action, but put here for convinience
     ui->actionSaveAll->setEnabled(
@@ -670,14 +642,8 @@ void MainWindow::updateEditorActions(const Editor *e)
         ui->actionTrim_trailing_spaces->setEnabled(false);
         mMenuInsertCodeSnippet->setEnabled(false);
 
-        ui->actionRename_Symbol->setEnabled(false);
-
         ui->actionLocate_in_Files_View->setEnabled(false);
         ui->actionToggle_Readonly->setEnabled(false);
-
-        ui->actionGoto_Declaration->setEnabled(false);
-        ui->actionGoto_Definition->setEnabled(false);
-        ui->actionFind_references->setEnabled(false);
 
         ui->actionMove_To_Other_View->setEnabled(false);
     } else {
@@ -751,15 +717,9 @@ void MainWindow::updateEditorActions(const Editor *e)
         ui->actionTrim_trailing_spaces->setEnabled(true);
         mMenuInsertCodeSnippet->setEnabled(true);
 
-        ui->actionRename_Symbol->setEnabled(true);
-
         ui->actionLocate_in_Files_View->setEnabled(!e->isNew());
         ui->actionToggle_Readonly->setEnabled(!e->modified());
 
-        //these actions needs parser
-        ui->actionGoto_Declaration->setEnabled(e->parser()!=nullptr);
-        ui->actionGoto_Definition->setEnabled(e->parser()!=nullptr);
-        ui->actionFind_references->setEnabled(e->parser()!=nullptr);
         ui->actionMove_To_Other_View->setEnabled(editorList()->pageCount()>1);
     }
 
@@ -799,36 +759,10 @@ void MainWindow::updateCompileActions(const Editor *e)
 
 void MainWindow::updateEditorColorSchemes()
 {
-    if (!mStatementColors)
-        return;
-    mStatementColors->clear();
-
     mEditorList->applyColorSchemes(pSettings->editor().colorScheme());
     QString schemeName = pSettings->editor().colorScheme();
-    pColorManager->updateStatementColors(mStatementColors,schemeName);
-    //color for code completion popup
     PColorSchemeItem item;
-    QColor localHeaderColor=palette().color(QPalette::Text);
-    QColor systemHeaderColor=palette().color(QPalette::Text);
-    QColor projectHeaderColor=palette().color(QPalette::Text);
-    QColor headerFolderColor=palette().color(QPalette::Text);
     QColor baseColor = palette().color(QPalette::Base);
-    item = pColorManager->getItem(schemeName, SYNS_AttrPreprocessor);
-    if (item) {
-        localHeaderColor = item->foreground();
-    }
-    item = pColorManager->getItem(schemeName, SYNS_AttrPreprocessor);
-    if (item) {
-        systemHeaderColor = item->foreground();
-    }
-    item = pColorManager->getItem(schemeName, SYNS_AttrString);
-    if (item) {
-        projectHeaderColor = item->foreground();
-    }
-    item = pColorManager->getItem(schemeName, SYNS_AttrStringEscapeSequences);
-    if (item) {
-        headerFolderColor = item->foreground();
-    }
     item = pColorManager->getItem(schemeName, COLOR_SCHEME_ERROR);
     if (item && haveGoodContrast(item->foreground(), baseColor)) {
         mErrorColor = item->foreground();
@@ -848,16 +782,12 @@ void MainWindow::updateEditorColorSchemes()
         pal.setColor(QPalette::Base,item->background());
         pal.setColor(QPalette::Text,item->foreground());
         mCompletionPopup->setPalette(pal);
-        mHeaderCompletionPopup->setPalette(pal);
-        ui->classBrowser->setPalette(pal);
         ui->txtProblemCaseInput->setPalette(pal);
         ui->txtProblemCaseExpected->setPalette(pal);
         ui->txtProblemCaseOutput->setPalette(pal);
     } else {
         QPalette pal = palette();
         mCompletionPopup->setPalette(pal);
-        mHeaderCompletionPopup->setPalette(pal);
-        ui->classBrowser->setPalette(pal);
         ui->txtProblemCaseInput->setPalette(pal);
         ui->txtProblemCaseExpected->setPalette(pal);
         ui->txtProblemCaseOutput->setPalette(pal);
@@ -890,10 +820,6 @@ void MainWindow::updateEditorColorSchemes()
         ui->txtProblemCaseOutput->setLineNumberAreaCurrentLine(pal.color(QPalette::ButtonText));
         ui->txtProblemCaseExpected->setLineNumberAreaCurrentLine(pal.color(QPalette::ButtonText));
     }
-    mHeaderCompletionPopup->setSuggestionColor(localHeaderColor,
-                                               projectHeaderColor,
-                                               systemHeaderColor,
-                                               headerFolderColor);
 }
 
 void MainWindow::applySettings()
@@ -946,12 +872,6 @@ void MainWindow::applySettings()
         pIconsManager->prepareCustomIconSet(customIconSetFolder);
         pIconsManager->setIconSetsFolder(customIconSetFolder);
     }
-    pIconsManager->updateParserIcons(
-                pSettings->environment().iconSet(),
-                calIconSize(
-                    pSettings->environment().interfaceFont(),
-                    pSettings->environment().interfaceFontSize()));
-
     QFont caseEditorFont(pSettings->executor().caseEditorFontName());
     caseEditorFont.setPixelSize(pointToPixel(pSettings->executor().caseEditorFontSize()));
     font.setStyleStrategy(QFont::PreferAntialias);
@@ -1008,8 +928,6 @@ void MainWindow::applyUISettings()
     showHideInfosTab(ui->tabProject,settings.showProject());
     ui->actionWatch->setChecked(settings.showWatch());
     showHideInfosTab(ui->tabWatch,settings.showWatch());
-    ui->actionStructure->setChecked(settings.showStructure());
-    showHideInfosTab(ui->tabStructure,settings.showStructure());
     ui->actionFiles->setChecked(settings.showFiles());
     showHideInfosTab(ui->tabFiles,settings.showFiles());
     ui->actionProblem_Set->setChecked(settings.showProblemSet());
@@ -1067,8 +985,7 @@ void MainWindow::hideUIElements() {
         }
     }
 
-    // remove refactor and project menus
-    ui->menubar->removeAction(ui->menuRefactor->menuAction());
+    // remove project menu
     ui->menubar->removeAction(ui->menuProject->menuAction());
     ui->toolbarCode->removeAction(ui->actionReformat_Code);
     ui->menuCode->removeAction(ui->actionTrim_trailing_spaces);
@@ -1459,65 +1376,6 @@ void MainWindow::rebuildOpenedFileHisotryMenu()
 
 }
 
-void MainWindow::updateClassBrowserForEditor(Editor *editor)
-{
-
-    if (mQuitting) {
-        mClassBrowserModel.beginUpdate();
-        mClassBrowserModel.setParser(nullptr);
-        mClassBrowserModel.setCurrentFile("");
-        mClassBrowserModel.endUpdate();
-        return;
-    }
-
-    if (editor) {
-        if ((mClassBrowserModel.currentFile() == editor->filename())
-             && (mClassBrowserModel.parser() == editor->parser()))
-                return;
-
-        if (mClassBrowserModel.parser() == editor->parser() && mClassBrowserModel.classBrowserType()==ProjectClassBrowserType::WholeProject) {
-            mClassBrowserModel.setCurrentFile(editor->filename());
-            return;
-        }
-
-        if (editor->inProject() && !mProject) {
-            //project is in creation
-            mClassBrowserModel.setCurrentFile(editor->filename());
-            return;
-        }
-
-
-        mClassBrowserModel.beginUpdate();
-        mClassBrowserModel.setParser(editor->parser());
-        if (editor->inProject()) {
-            mClassBrowserModel.setClassBrowserType(mProject->options().classBrowserType);
-        } else {
-            mClassBrowserModel.setClassBrowserType(ProjectClassBrowserType::CurrentFile);
-        }
-        mClassBrowserModel.setCurrentFile(editor->filename());
-        mClassBrowserModel.endUpdate();
-    } else if (mProject) {
-        if (mClassBrowserModel.parser() == mProject->cppParser()) {
-            mClassBrowserModel.beginUpdate();
-            mClassBrowserModel.setCurrentFile("");
-            mClassBrowserModel.endUpdate();
-            return;
-        }
-
-        mClassBrowserModel.beginUpdate();
-        mClassBrowserModel.setParser(mProject->cppParser());
-        mClassBrowserModel.setClassBrowserType(mProject->options().classBrowserType);
-        mClassBrowserModel.setCurrentFile("");
-        mClassBrowserModel.endUpdate();
-    } else {
-        mClassBrowserModel.beginUpdate();
-        mClassBrowserModel.setParser(nullptr);
-        mClassBrowserModel.setCurrentFile("");
-        mClassBrowserModel.endUpdate();
-        return;
-    }
-}
-
 void MainWindow::resetAutoSaveTimer()
 {
     if (pSettings->editor().enableAutoSave()) {
@@ -1786,8 +1644,6 @@ void MainWindow::openProject(QString filename, bool openFiles)
     if (openFiles)
         ui->tabExplorer->setCurrentWidget(ui->tabProject);
 
-    // Only update class browser once
-    mClassBrowserModel.beginUpdate();
     mProject = Project::load(filename,mEditorList,&mFileSystemWatcher);
     updateProjectView();
     ui->projectView->expand(
@@ -1799,11 +1655,6 @@ void MainWindow::openProject(QString filename, bool openFiles)
 //  if not devData.ShowLeftPages then
 //    actProjectManager.Execute;
         //checkForDllProfiling();
-
-    //parse the project
-    //  UpdateClassBrowsing;
-
-    scanActiveProject(true);
 
     mBookmarkModel->setIsForProject(true);
     mBookmarkModel->loadProjectBookmarks(
@@ -1835,8 +1686,6 @@ void MainWindow::openProject(QString filename, bool openFiles)
         checkSyntaxInBack(e);
     }
     updateAppTitle();
-    updateClassBrowserForEditor(e);
-    mClassBrowserModel.endUpdate();
     if (oldEditor)
         mEditorList->closeEditor(oldEditor);
     setupSlotsForProject();
@@ -1856,19 +1705,7 @@ void MainWindow::changeOptions(const QString &widgetName, const QString &groupNa
         return;
     }
 
-    if (mProject) {
-        scanActiveProject(true);
-    }
     reparseNonProjectEditors();
-
-//    Editor *e = mEditorList->getEditor();
-//    if (mProject && !e) {
-//        scanActiveProject(true);
-//    } else if (mProject && e && e->inProject()) {
-//        scanActiveProject(true);
-//    } else if (e) {
-//        reparseNonProjectEditors();
-//    }
 
 }
 
@@ -1919,9 +1756,6 @@ void MainWindow::updateActionIcons()
     ui->toolbarCode->setIconSize(iconSize);
     ui->toolbarCompile->setIconSize(iconSize);
     ui->toolbarDebug->setIconSize(iconSize);
-    for (QToolButton* btn: mClassBrowserToolbar->findChildren<QToolButton *>()) {
-        btn->setIconSize(iconSize);
-    }
     for (QToolButton* btn: ui->panelFiles->findChildren<QToolButton *>()) {
         btn->setIconSize(iconSize);
     }
@@ -2023,10 +1857,6 @@ void MainWindow::updateActionIcons()
 
     //Tools Output
 
-    //classbrowser
-    mClassBrowser_Sort_By_Name->setIcon(pIconsManager->getIcon(IconsManager::ACTION_EDIT_SORT_BY_NAME));
-    mClassBrowser_Sort_By_Type->setIcon(pIconsManager->getIcon(IconsManager::ACTION_EDIT_SORT_BY_TYPE));
-    mClassBrowser_Show_Inherited->setIcon(pIconsManager->getIcon(IconsManager::ACTION_EDIT_SHOW_INHERITED));
 
     //debug console
     mDebugConsole_Copy->setIcon(pIconsManager->getIcon(IconsManager::ACTION_EDIT_COPY));
@@ -2070,9 +1900,6 @@ void MainWindow::updateActionIcons()
     idx = ui->tabExplorer->indexOf(ui->tabFiles);
     if (idx>=0)
         ui->tabExplorer->setTabIcon(idx,pIconsManager->getIcon(IconsManager::ACTION_VIEW_FILES));
-    idx = ui->tabExplorer->indexOf(ui->tabStructure);
-    if (idx>=0)
-        ui->tabExplorer->setTabIcon(idx,pIconsManager->getIcon(IconsManager::ACTION_VIEW_CLASSBROWSER));
     idx = ui->tabExplorer->indexOf(ui->tabProblemSet);
     if (idx>=0)
         ui->tabExplorer->setTabIcon(idx,pIconsManager->getIcon(IconsManager::ACTION_PROBLEM_SET));
@@ -2119,18 +1946,6 @@ int MainWindow::compileErrorCount() const
             ++count;
     }
     return count;
-}
-
-bool MainWindow::parsing()
-{
-    if (mProject && mProject->cppParser() && mProject->cppParser()->parsing())
-        return true;
-    for(int i=0;i<mEditorList->pageCount();i++) {
-        Editor * editor = (*mEditorList)[i];
-        if (editor->parser() && editor->parser()->parsing())
-            return true;
-    }
-    return false;
 }
 
 static QString pascalOutputFileName(const QString& sourceFileName)
@@ -2617,57 +2432,6 @@ void MainWindow::createCustomActions()
     connect(mProject_SwitchCustomViewMode, &QAction::triggered,
             this, &MainWindow::onProjectSwitchCustomViewMode);
 
-    //browser
-    mClassBrowser_Sort_By_Type = createAction(
-                tr("Sort By Type"),
-                ui->tabStructure);
-    mClassBrowser_Sort_By_Type->setCheckable(true);
-    mClassBrowser_Sort_By_Name = createAction(
-                tr("Sort alphabetically"),
-                ui->tabStructure);
-    mClassBrowser_Sort_By_Name->setCheckable(true);
-    mClassBrowser_Show_Inherited = createAction(
-                tr("Show inherited members"),
-                ui->tabStructure);
-    mClassBrowser_Show_Inherited->setCheckable(true);
-    mClassBrowser_goto_declaration = createAction(
-                tr("Goto declaration"),
-                ui->tabStructure);
-    mClassBrowser_goto_definition = createAction(
-                tr("Goto definition"),
-                ui->tabStructure);
-    mClassBrowser_Show_CurrentFile = createAction(
-                tr("In current file"),
-                ui->tabStructure);
-    mClassBrowser_Show_CurrentFile->setCheckable(true);
-    mClassBrowser_Show_WholeProject = createAction(
-                tr("In current project"),
-                ui->tabStructure);
-    mClassBrowser_Show_WholeProject->setCheckable(true);
-
-    mClassBrowser_Sort_By_Name->setChecked(pSettings->ui().classBrowserSortAlpha());
-    mClassBrowser_Sort_By_Type->setChecked(pSettings->ui().classBrowserSortType());
-    mClassBrowser_Show_Inherited->setChecked(pSettings->ui().classBrowserShowInherited());
-    connect(mClassBrowser_Sort_By_Name, &QAction::toggled,
-            this, &MainWindow::onClassBrowserSortByName);
-    connect(mClassBrowser_Sort_By_Type, &QAction::toggled,
-            this, &MainWindow::onClassBrowserSortByType);
-    connect(mClassBrowser_Show_Inherited, &QAction::toggled,
-            this, &MainWindow::onClassBrowserShowInherited);
-
-    connect(mClassBrowser_goto_definition,&QAction::triggered,
-            this, &MainWindow::onClassBrowserGotoDefinition);
-
-    connect(mClassBrowser_goto_declaration,&QAction::triggered,
-            this, &MainWindow::onClassBrowserGotoDeclaration);
-
-    connect(mClassBrowser_Show_CurrentFile,&QAction::triggered,
-            this, &MainWindow::onClassBrowserChangeScope);
-
-    connect(mClassBrowser_Show_WholeProject,&QAction::triggered,
-            this, &MainWindow::onClassBrowserChangeScope);
-
-
     //Files view
     mFilesView_CreateFolder = createAction(
                 tr("New Folder"),
@@ -2766,38 +2530,6 @@ void MainWindow::initToolButtons()
     ui->btnRunAllProblemCases->setDefaultAction(mProblem_RunAllCases);
 
 
-    //toolbar for class browser
-    mClassBrowserToolbar = new QWidget();
-    {
-        QVBoxLayout* layout = dynamic_cast<QVBoxLayout*>( ui->tabStructure->layout());
-        layout->insertWidget(0,mClassBrowserToolbar);
-        QHBoxLayout* hlayout =  new QHBoxLayout();
-        hlayout->setContentsMargins(2,2,2,2);
-        mClassBrowserToolbar->setLayout(hlayout);
-        QToolButton * toolButton;
-        int size = calIconSize(
-                    pSettings->environment().interfaceFont(),
-                    pSettings->environment().interfaceFontSize())*pSettings->environment().iconZoomFactor();
-        QSize iconSize(size,size);
-        toolButton = new QToolButton;
-        toolButton->setIconSize(iconSize);
-        toolButton->setDefaultAction(mClassBrowser_Sort_By_Type);
-        hlayout->addWidget(toolButton);
-        toolButton = new QToolButton;
-        toolButton->setIconSize(iconSize);
-        toolButton->setDefaultAction(mClassBrowser_Sort_By_Name);
-        hlayout->addWidget(toolButton);
-        QFrame * vLine = new QFrame();
-        vLine->setFrameShape(QFrame::VLine);
-        vLine->setFrameShadow(QFrame::Sunken);
-        hlayout->addWidget(vLine);
-        toolButton = new QToolButton;
-        toolButton->setIconSize(iconSize);
-        toolButton->setDefaultAction(mClassBrowser_Show_Inherited);
-        hlayout->addWidget(toolButton);
-        hlayout->addStretch();
-    }
-
     //toolbar for files view
     {
         QHBoxLayout* hlayout =  dynamic_cast<QHBoxLayout*>(ui->panelFiles->layout());
@@ -2853,25 +2585,6 @@ QAction *MainWindow::createGlobalAction(const QString &text, const QString &obje
     action->setShortcutContext(Qt::WindowShortcut);
     action->setData(groupName);
     return action;
-}
-
-void MainWindow::scanActiveProject(bool parse)
-{
-    if (!mProject)
-        return;
-    if (!pSettings->codeCompletion().enabled())
-        return;
-    if (!mProject->cppParser()->enabled())
-        return;
-
-    //UpdateClassBrowsing;
-    if (parse) {
-        resetCppParser(mProject->cppParser(), mProject->options().compilerSet);
-        mProject->resetParserProjectFiles();
-        parseFileList(mProject->cppParser());
-    } else {
-        mProject->resetParserProjectFiles();
-    };
 }
 
 void MainWindow::onBookmarkContextMenu(const QPoint &pos)
@@ -3169,11 +2882,6 @@ void MainWindow::buildContextMenus()
     connect(ui->projectView,&QWidget::customContextMenuRequested,
              this, &MainWindow::onProjectViewContextMenu);
 
-    //context menu signal for class browser
-    ui->tabStructure->setContextMenuPolicy(Qt::CustomContextMenu);
-    connect(ui->tabStructure,&QWidget::customContextMenuRequested,
-             this, &MainWindow::onClassBrowserContextMenu);
-
     //menu for statusbar
     mFileEncodingStatus->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(mFileEncodingStatus,&QWidget::customContextMenuRequested,
@@ -3184,7 +2892,7 @@ void MainWindow::buildContextMenus()
     connect(ui->treeFiles,&QWidget::customContextMenuRequested,
              this, &MainWindow::onFilesViewContextMenu);
 
-    //context menu signal for class browser
+    //context menu signal for tools output
     ui->txtToolsOutput->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(ui->txtToolsOutput,&QWidget::customContextMenuRequested,
              this, &MainWindow::onToolsOutputContextMenu);
@@ -3546,43 +3254,6 @@ void MainWindow::onProjectViewContextMenu(const QPoint &pos)
 //        ui->actionGit_Revert->setEnabled(true);
     }
 #endif
-    menu.exec(ui->projectView->mapToGlobal(pos));
-}
-
-void MainWindow::onClassBrowserContextMenu(const QPoint &pos)
-{
-    QMenu menu(this);
-    bool canGoto = false;
-    QModelIndex index = ui->classBrowser->currentIndex();
-    if (index.isValid()) {
-        ClassBrowserNode * node = static_cast<ClassBrowserNode*>(index.internalPointer());
-        if (node) {
-            PStatement statement = node->statement;
-            if (statement) {
-                canGoto = true;
-            }
-        }
-    }
-    mClassBrowser_goto_declaration->setEnabled(canGoto);
-    mClassBrowser_goto_definition->setEnabled(canGoto);
-    menu.addAction(mClassBrowser_goto_declaration);
-    menu.addAction(mClassBrowser_goto_definition);
-    menu.addSeparator();
-    menu.addAction(mClassBrowser_Sort_By_Name);
-    menu.addAction(mClassBrowser_Sort_By_Type);
-    menu.addAction(mClassBrowser_Show_Inherited);
-    Editor * editor = mEditorList->getEditor();
-    if ((editor &&editor->inProject()) || mProject) {
-        menu.addSeparator();
-        menu.addAction(mClassBrowser_Show_CurrentFile);
-        menu.addAction(mClassBrowser_Show_WholeProject);
-
-        if (mProject) {
-            mClassBrowser_Show_CurrentFile->setChecked(mProject->options().classBrowserType==ProjectClassBrowserType::CurrentFile);
-            mClassBrowser_Show_WholeProject->setChecked(mProject->options().classBrowserType==ProjectClassBrowserType::WholeProject);
-        }
-    }
-
     menu.exec(ui->projectView->mapToGlobal(pos));
 }
 
@@ -4342,118 +4013,6 @@ void MainWindow::onFilesViewOpen()
     }
 }
 
-void MainWindow::onClassBrowserGotoDeclaration()
-{
-    QModelIndex index = ui->classBrowser->currentIndex();
-    if (!index.isValid())
-        return ;
-    ClassBrowserNode * node = static_cast<ClassBrowserNode*>(index.internalPointer());
-    if (!node)
-        return ;
-    PStatement statement = node->statement;
-    if (!statement) {
-        return;
-    }
-    QString filename;
-    int line;
-    filename = statement->fileName;
-    line = statement->line;
-    Editor* e=openFile(filename);
-    if (e) {
-        e->setCaretPositionAndActivate(line,1);
-    }
-}
-
-void MainWindow::onClassBrowserGotoDefinition()
-{
-    QModelIndex index = ui->classBrowser->currentIndex();
-    if (!index.isValid())
-        return ;
-    ClassBrowserNode * node = static_cast<ClassBrowserNode*>(index.internalPointer());
-    if (!node)
-        return ;
-    PStatement statement = node->statement;
-    if (!statement) {
-        return;
-    }
-    QString filename;
-    int line;
-    filename = statement->definitionFileName;
-    line = statement->definitionLine;
-    Editor* e=openFile(filename);
-    if (e) {
-        e->setCaretPositionAndActivate(line,1);
-    }
-}
-
-void MainWindow::onClassBrowserShowInherited()
-{
-    pSettings->ui().setClassBrowserShowInherited(mClassBrowser_Show_Inherited->isChecked());
-    pSettings->ui().save();
-    mClassBrowserModel.fillStatements();
-}
-
-void MainWindow::onClassBrowserSortByType()
-{
-    pSettings->ui().setClassBrowserSortType(mClassBrowser_Sort_By_Type->isChecked());
-    pSettings->ui().save();
-    mClassBrowserModel.fillStatements();
-}
-
-void MainWindow::onClassBrowserSortByName()
-{
-    pSettings->ui().setClassBrowserSortAlpha(mClassBrowser_Sort_By_Name->isChecked());
-    pSettings->ui().save();
-    mClassBrowserModel.fillStatements();
-}
-
-void MainWindow::onClassBrowserChangeScope()
-{
-    if (!mProject)
-        return;
-    ProjectClassBrowserType classBrowserType;
-    if (mProject->options().classBrowserType==ProjectClassBrowserType::CurrentFile) {
-        classBrowserType=ProjectClassBrowserType::WholeProject;
-    } else {
-        classBrowserType=ProjectClassBrowserType::CurrentFile;
-    }
-    mProject->options().classBrowserType=classBrowserType;
-    mProject->saveOptions();
-    Editor* editor = mEditorList->getEditor();
-    if ((!editor || editor->inProject())  &&
-            mClassBrowserModel.classBrowserType()!=classBrowserType) {
-        mClassBrowserModel.setClassBrowserType(classBrowserType);
-    }
-}
-
-void MainWindow::onClassBrowserRefreshStart()
-{
-    mClassBrowserCurrentStatement="";
-    QModelIndex index = ui->classBrowser->currentIndex();
-    if (!index.isValid())
-        return ;
-    ClassBrowserNode * node = static_cast<ClassBrowserNode*>(index.internalPointer());
-    if (!node)
-        return ;
-    PStatement statement = node->statement;
-    if (!statement) {
-        return;
-    }
-    mClassBrowserCurrentStatement=QString("%1+%2+%3")
-            .arg(statement->fullName)
-            .arg(statement->noNameArgs)
-            .arg((int)statement->kind);
-}
-
-void MainWindow::onClassBrowserRefreshEnd()
-{
-    QModelIndex index = mClassBrowserModel.modelIndexForStatement(mClassBrowserCurrentStatement);
-    if (index.isValid()) {
-        ui->classBrowser->expand(index);
-        ui->classBrowser->setCurrentIndex(index);
-    }
-}
-
 void MainWindow::onProjectSwitchCustomViewMode()
 {
     mProject->setModelType(ProjectModelType::Custom);
@@ -4628,23 +4187,12 @@ void MainWindow::onEditorContextMenu(const QPoint& pos)
     if (editor->getPositionOfMouse(p)) {
         if (!editor->getLineOfMouse(line))
             line=-1;
-        if (!switchHeaderSourceTarget(editor).isEmpty()) {
-            menu.addAction(ui->actionSwitchHeaderSource);
-            menu.addSeparator();
-        }
         //mouse on editing area
         if (canDebug) {
             menu.addAction(ui->actionRun);
             menu.addAction(ui->actionDebug);
             menu.addSeparator();
         }
-        if (editor->parser() && editor->parser()->enabled()) {
-            menu.addAction(ui->actionGoto_Declaration);
-            menu.addAction(ui->actionGoto_Definition);
-            menu.addAction(ui->actionFind_references);
-            menu.addSeparator();
-        }
-
         menu.addAction(ui->actionOpen_Containing_Folder);
         menu.addAction(ui->actionOpen_Terminal);
         menu.addAction(ui->actionLocate_in_Files_View);
@@ -4715,10 +4263,6 @@ void MainWindow::onEditorTabContextMenu(QTabWidget* tabWidget, const QPoint &pos
     QMenu menu(this);
     QTabBar* tabBar = tabWidget->tabBar();
     Editor * editor = dynamic_cast<Editor *>(tabWidget->widget(index));
-    if (!switchHeaderSourceTarget(editor).isEmpty()) {
-        menu.addAction(ui->actionSwitchHeaderSource);
-        menu.addSeparator();
-    }
     menu.addAction(ui->actionClose);
     menu.addAction(ui->actionClose_All);
     menu.addAction(ui->actionClose_Others);
@@ -4907,24 +4451,12 @@ void MainWindow::closeProject(bool refreshEditor)
                         mProject->directory());
         }
 
-        mClassBrowserModel.beginUpdate();
         // Remember it
         mVisitHistoryManager->addProject(mProject->filename());
 
         mEditorList->beginUpdate();
         mProject.reset();
-
-        if (!mQuitting && refreshEditor) {
-            //reset Class browsing
-            ui->tabExplorer->setCurrentWidget(ui->tabStructure);
-            Editor * e = mEditorList->getEditor();
-            updateClassBrowserForEditor(e);
-        } else {
-            mClassBrowserModel.setParser(nullptr);
-            mClassBrowserModel.setCurrentFile("");
-        }
         mEditorList->endUpdate();
-        mClassBrowserModel.endUpdate();
 
         if (!mQuitting) {
             mBookmarkModel->clear(true);
@@ -5037,16 +4569,6 @@ void MainWindow::onFilesViewPathChanged()
         ui->cbFilesPath->setCurrentText(pSettings->environment().currentFolder());
     }
     ui->cbFilesPath->blockSignals(false);
-}
-
-const std::shared_ptr<HeaderCompletionPopup> &MainWindow::headerCompletionPopup() const
-{
-    return mHeaderCompletionPopup;
-}
-
-const std::shared_ptr<FunctionTooltipWidget> &MainWindow::functionTip() const
-{
-    return mFunctionTip;
 }
 
 const std::shared_ptr<CodeCompletionPopup> &MainWindow::completionPopup() const
@@ -5166,7 +4688,6 @@ void MainWindow::closeEvent(QCloseEvent *event) {
 
         settings.setShowProject(ui->actionProject->isChecked());
         settings.setShowWatch(ui->actionWatch->isChecked());
-        settings.setShowStructure(ui->actionStructure->isChecked());
         settings.setShowFiles(ui->actionFiles->isChecked());
         settings.setShowProblemSet(ui->actionProblem_Set->isChecked());
 
@@ -5261,8 +4782,6 @@ void MainWindow::closeEvent(QCloseEvent *event) {
     mCCHandler.stop();
     mProgramRunner->stopAllRunners();
     mProgramRunner->stopRun();
-    if (!mShouldRemoveAllSettings)
-        mSymbolUsageManager->save();
 
     if (mCPUDialog!=nullptr)
         cleanUpCPUDialog();
@@ -5928,50 +5447,6 @@ void MainWindow::onDebugMemoryAddressInput()
     }
 }
 
-void MainWindow::onParserProgress(const QString &fileName, int total, int current)
-{
-    // Mention every 5% progress
-    int showStep = total / 20;
-
-    // For Total = 1, avoid division by zero
-    if (showStep == 0)
-        showStep = 1;
-
-    // Only show if needed (it's a very slow operation)
-    if (current ==1 || current % showStep==0) {
-        updateStatusbarMessage(tr("Parsing file %1 of %2: \"%3\"")
-                                  .arg(current).arg(total).arg(fileName));
-    }
-}
-
-void MainWindow::onStartParsing()
-{
-    mParserTimer.restart();
-}
-
-void MainWindow::onEndParsing(int total, int)
-{
-    double parseTime = mParserTimer.elapsed() / 1000.0;
-    double parsingFrequency;
-
-
-    if (total > 1) {
-        if (parseTime>0) {
-            parsingFrequency = total / parseTime;
-        } else {
-            parsingFrequency = 999;
-        }
-        updateStatusbarMessage(tr("Done parsing %1 files in %2 seconds")
-                                  .arg(total).arg(parseTime)
-                                  + " "
-                                  + tr("(%1 files per second)")
-                                  .arg(parsingFrequency));
-    } else {
-        updateStatusbarMessage(tr("Done parsing %1 files in %2 seconds")
-                                  .arg(total).arg(parseTime));
-    }
-}
-
 void MainWindow::onEvalValueReady(const QString& value)
 {
     updateDebugEval(value);
@@ -6087,9 +5562,6 @@ void MainWindow::on_btnSearchAgain_clicked()
                     results->folder,
                     results->filters,
                     results->searchSubfolders);
-    } else if (results->searchType == SearchType::FindOccurences) {
-        CppRefacter refactor;
-        refactor.findOccurence(results->statementFullname,results->scope);
     }
 }
 
@@ -6292,34 +5764,6 @@ void MainWindow::on_actionBreakpoint_property_triggered()
         int line = editor->caretY();
         if (editor->hasBreakpoint(line))
             editor->modifyBreakpointProperty(line);
-    }
-}
-
-
-void MainWindow::on_actionGoto_Declaration_triggered()
-{
-    Editor * editor = mEditorList->getEditor();
-    if (editor) {
-        editor->gotoDeclaration(editor->caretXY());
-    }
-}
-
-void MainWindow::on_actionGoto_Definition_triggered()
-{
-    Editor * editor = mEditorList->getEditor();
-    if (editor) {
-        editor->gotoDefinition(editor->caretXY());
-    }
-}
-
-
-void MainWindow::on_actionFind_references_triggered()
-{
-    Editor * editor = mEditorList->getEditor();
-    if (editor) {
-        CppRefacter refactor;
-        refactor.findOccurence(editor, editor->caretXY());
-        showSearchPanel(false);
     }
 }
 
@@ -6535,7 +5979,6 @@ void MainWindow::on_actionNew_Project_triggered()
         mProject->saveAll();
         updateProjectView();
         Editor* editor = mEditorList->getEditor();
-        updateClassBrowserForEditor(editor);
         if (editor) {
             PProjectUnit unit=mProject->findUnit(editor);
             if (unit) {
@@ -6545,7 +5988,6 @@ void MainWindow::on_actionNew_Project_triggered()
                 ui->projectView->setCurrentIndex(index);
             }
         }
-        scanActiveProject(true);
         if (pSettings->editor().parseTodos())
             mTodoParser->parseFiles(mProject->unitFiles());
         if (pSettings->ui().showProject())
@@ -6600,7 +6042,6 @@ void MainWindow::on_actionAdd_to_project_triggered()
         PProjectModelNode folderNode =  mProject->pointerToNode(node);
         foreach (const QString& filename, dialog.selectedFiles()) {
             PProjectUnit newUnit = mProject->addUnit(filename,folderNode);
-            mProject->cppParser()->addProjectFile(filename,true);
 #ifdef ENABLE_VCS
             QString branch;
             if (pSettings->vcs().gitOk() && mProject->model()->iconProvider()->VCSRepository()->hasRepository(branch)) {
@@ -6622,7 +6063,6 @@ void MainWindow::on_actionAdd_to_project_triggered()
         }
         mProject->saveAll();
         updateProjectView();
-        parseFileList(mProject->cppParser());
     }
 }
 
@@ -6653,8 +6093,6 @@ void MainWindow::on_actionRemove_from_project_triggered()
     for(PProjectUnit& unit: units) {
         mProject->removeUnit(unit, true, removeFile);
     }
-    mClassBrowserModel.beginUpdate();
-    mClassBrowserModel.endUpdate();
     ui->projectView->selectionModel()->clearSelection();
     mProject->saveAll();
     updateProjectView();
@@ -6683,52 +6121,6 @@ void MainWindow::on_actionProject_Open_In_Terminal_triggered()
 #endif
 }
 
-const std::shared_ptr<QHash<StatementKind, std::shared_ptr<ColorSchemeItem> > > &MainWindow::statementColors() const
-{
-    return mStatementColors;
-}
-
-
-void MainWindow::on_classBrowser_doubleClicked(const QModelIndex &index)
-{
-    if (!index.isValid())
-        return ;
-    ClassBrowserNode * node = static_cast<ClassBrowserNode*>(index.internalPointer());
-    if (!node)
-        return ;
-    PStatement statement = node->statement;
-    if (!statement) {
-        return;
-    }
-    QString filename;
-    int line;
-    Editor* currentEditor = mEditorList->getEditor();
-    if (currentEditor) {
-        if (statement->fileName == currentEditor->filename()
-                && statement->definitionFileName!=currentEditor->filename()) {
-            filename = statement->definitionFileName;
-            line = statement->definitionLine;
-        } else if (statement->fileName != currentEditor->filename()
-                && statement->definitionFileName==currentEditor->filename()) {
-            filename = statement->fileName;
-            line = statement->line;
-        } else if (currentEditor->caretY()==statement->line) {
-            filename = statement->definitionFileName;
-            line = statement->definitionLine;
-        } else {
-            filename = statement->fileName;
-            line = statement->line;
-        }
-    } else {
-        filename = statement->fileName;
-        line = statement->line;
-    }
-    Editor* e = openFile(filename);
-    if (e) {
-        e->setCaretPositionAndActivate(line,1);
-    }
-}
-
 const PTodoParser &MainWindow::todoParser() const
 {
     return mTodoParser;
@@ -6737,11 +6129,6 @@ const PTodoParser &MainWindow::todoParser() const
 PCodeSnippetManager &MainWindow::codeSnippetManager()
 {
     return mCodeSnippetManager;
-}
-
-PSymbolUsageManager &MainWindow::symbolUsageManager()
-{
-    return mSymbolUsageManager;
 }
 
 void MainWindow::showHideInfosTab(QWidget *widget, bool show)
@@ -6820,7 +6207,6 @@ void MainWindow::prepareTabInfosData()
 //    QHash<int,QWidget*> tabOrders;
 //    tabOrders.insert(pSettings->ui().projectOrder(), ui->tabProject);
 //    tabOrders.insert(pSettings->ui().watchOrder(), ui->tabWatch);
-//    tabOrders.insert(pSettings->ui().structureOrder(), ui->tabStructure);
 //    tabOrders.insert(pSettings->ui().filesOrder(), ui->tabFiles);
 //    tabOrders.insert(pSettings->ui().problemSetOrder(), ui->tabProblemSet);
 
@@ -6957,7 +6343,6 @@ void MainWindow::newProjectUnitFile(const QString& suffix)
 
     mProject->saveAll();
 
-    parseFileList(mProject->cppParser());
     Editor * editor = mProject->openUnit(newUnit, false);
     if (editor)
         editor->activate();
@@ -7035,85 +6420,13 @@ void MainWindow::setProjectViewCurrentUnit(std::shared_ptr<ProjectUnit> unit) {
 
 void MainWindow::reparseNonProjectEditors()
 {
-    if (pSettings->codeCompletion().shareParser()) {
-        bool hasC=false;
-        bool hasCpp=false;
-        for(int i=0;i<mEditorList->pageCount();i++) {
-            Editor* e=(*mEditorList)[i];
-            if (!e->inProject() && e->parser()) {
-                if (e->parser()->language()==ParserLanguage::C) {
-                    hasC=true;
-                } else if (e->parser()->language()==ParserLanguage::CPlusPlus) {
-                    hasCpp=true;
-                }
-            }
-        }
-        if (hasC) {
-            PCppParser parser{Editor::sharedParser(ParserLanguage::C)};
-            if (parser)
-                resetCppParser(parser);
-        }
-        if (hasCpp) {
-            PCppParser parser{Editor::sharedParser(ParserLanguage::CPlusPlus)};
-            if (parser)
-                resetCppParser(parser);
-        }
-    }
     for (int i=0;i<mEditorList->pageCount();i++) {
         Editor* e=(*mEditorList)[i];
-        if (!e->inProject()) {
-//            if (!pSettings->codeCompletion().clearWhenEditorHidden() || e->isVisible()) {
-            if (e->isVisible()) {
-                e->reparse(true);
-                e->checkSyntaxInBack();
-            }
+        if (!e->inProject() && e->isVisible()) {
+            e->reparse(true);
+            e->checkSyntaxInBack();
         }
     }
-}
-
-QString MainWindow::switchHeaderSourceTarget(Editor *editor)
-{
-    QString filename=editor->filename();
-    if (getFileType(filename)==FileType::CHeader
-            || getFileType(filename)==FileType::CppHeader) {
-        QStringList lst;
-        lst.push_back("c");
-        lst.push_back("cc");
-        lst.push_back("cpp");
-        lst.push_back("cxx");
-        lst.push_back("C");
-        lst.push_back("CC");
-        foreach(const QString& suffix,lst) {
-            QString newFile=changeFileExt(filename,suffix);
-            if (fileExists(newFile)) {
-                return newFile;
-            }
-        }
-    } else if (getFileType(filename)==FileType::CSource) {
-        QStringList lst;
-        lst.push_back("h");
-        foreach(const QString& suffix,lst) {
-            QString newFile=changeFileExt(filename,suffix);
-            if (fileExists(newFile)) {
-                return newFile;
-            }
-        }
-    } else if (getFileType(filename)==FileType::CppSource) {
-        QStringList lst;
-        lst.push_back("h");
-        lst.push_back("hpp");
-        lst.push_back("hxx");
-        lst.push_back("HH");
-        lst.push_back("H");
-
-        foreach(const QString& suffix,lst) {
-            QString newFile=changeFileExt(filename,suffix);
-            if (fileExists(newFile)) {
-                return newFile;
-            }
-        }
-    }
-    return QString();
 }
 
 void MainWindow::modifyBreakpointCondition(int index)
@@ -7141,12 +6454,10 @@ void MainWindow::initEditorActions()
     ui->menuCode->menuAction()->setVisible(false);
     ui->menuEdit->menuAction()->setVisible(false);
     ui->menuSelection->menuAction()->setVisible(false);
-    ui->menuRefactor->menuAction()->setVisible(false);
 
     backupMenuForEditor(ui->menuEdit, mMenuEditBackup);
     backupMenuForEditor(ui->menuSelection, mMenuSelectionBackup);
     backupMenuForEditor(ui->menuCode, mMenuCodeBackup);
-    backupMenuForEditor(ui->menuRefactor, mMenuRefactorBackup);
     backupMenuForEditor(ui->menuMove_Caret, mMenuMoveCaretBackup);
     backupMenuForEditor(mMenuEncoding, mMenuEncodingBackup);
     backupMenuForEditor(mMenuExport, mMenuExportBackup);
@@ -7158,15 +6469,11 @@ void MainWindow::initEditorActions()
 
     // changeEditorActionParent(ui->actionFind, tr("Search"));
     // changeEditorActionParent(ui->actionReplace, tr("Search"));
-    changeEditorActionParent(ui->actionFind_references, tr("Search"));
     // changeEditorActionParent(ui->actionFind_Next, tr("Search"));
     // changeEditorActionParent(ui->actionFind_Previous, tr("Search"));
     changeEditorActionParent(ui->actionToggle_Breakpoint, tr("Debug"));
-    changeEditorActionParent(ui->actionGoto_Declaration, tr("Code"));
-    changeEditorActionParent(ui->actionGoto_Definition, tr("Code"));
     changeEditorActionParent(ui->actionFile_Properties, tr("Code"));
     changeEditorActionParent(ui->actionLocate_in_Files_View, tr("Code"));
-    changeEditorActionParent(ui->actionSwitchHeaderSource, tr("Code"));
 }
 
 void MainWindow::changeEditorActionParent(QAction *action, const QString& groupName)
@@ -7218,7 +6525,6 @@ void MainWindow::setupSlotsForProject()
 
 void MainWindow::onProjectUnitAdded(const QString &filename)
 {
-    mProject->cppParser()->addProjectFile(filename,true);
     if (pSettings->editor().parseTodos()) {
         mTodoParser->parseFile(filename,true);
     }
@@ -7226,8 +6532,6 @@ void MainWindow::onProjectUnitAdded(const QString &filename)
 
 void MainWindow::onProjectUnitRemoved(const QString &filename)
 {
-    mProject->cppParser()->invalidateFile(filename);
-    mProject->cppParser()->removeProjectFile(filename);
     if (pSettings->editor().parseTodos()) {
         mTodoModel.removeTodosForFile(filename);
     }
@@ -7237,10 +6541,6 @@ void MainWindow::onProjectUnitRemoved(const QString &filename)
 
 void MainWindow::onProjectUnitRenamed(const QString &oldFilename, const QString &newFilename)
 {
-    mProject->cppParser()->invalidateFile(oldFilename);
-    mProject->cppParser()->removeProjectFile(oldFilename);
-    mProject->cppParser()->addProjectFile(newFilename,true);
-    parseFileList(mProject->cppParser());
     if (pSettings->editor().parseTodos()) {
         mTodoModel.removeTodosForFile(oldFilename);
         mTodoParser->parseFile(newFilename,true);
@@ -7468,103 +6768,6 @@ void MainWindow::on_actionAbout_triggered()
 {
     AboutDialog dialog;
     dialog.exec();
-}
-
-
-void MainWindow::on_actionRename_Symbol_triggered()
-{
-    Editor * editor = mEditorList->getEditor();
-    if (!editor)
-        return;
-    if (!editor->parser())
-        return;
-    editor->beginEditing();
-    QSynedit::BufferCoord oldCaretXY = editor->caretXY();
-    //    mClassBrowserModel.beginUpdate();
-    QCursor oldCursor = editor->cursor();
-    editor->setCursor(Qt::CursorShape::WaitCursor);
-    auto action = finally([oldCursor,editor]{
-        editor->endEditing();
-//        mClassBrowserModel.EndTreeUpdate;
-        editor->setCursor(oldCursor);
-    });
-
-    QStringList expression = editor->getExpressionAtPosition(oldCaretXY);
-    if (expression.isEmpty() && oldCaretXY.ch>1) {
-        QSynedit::BufferCoord coord=oldCaretXY;
-        coord.ch--;
-        expression = editor->getExpressionAtPosition(coord);
-    }
-
-    if (editor->inProject() && mProject) {
-        for (int i=0;i<mEditorList->pageCount();i++) {
-            Editor * e=(*mEditorList)[i];
-            if (e->modified())  {
-                mProject->cppParser()->parseFile(editor->filename(), editor->inProject(), false, false);
-            }
-        }
-
-        // Find it's definition
-        PStatement oldStatement = editor->parser()->findStatementOf(
-                        editor->filename(),
-                        expression,
-                        oldCaretXY.line);
-        // definition of the symbol not found
-        if (!oldStatement)
-            return;
-        // found but not in this file
-        if (editor->filename() != oldStatement->fileName
-            || editor->filename() != oldStatement->definitionFileName) {
-            // it's defined in system header, dont rename
-            if (mProject->cppParser()->isSystemHeaderFile(oldStatement->fileName)) {
-                QMessageBox::critical(editor,
-                            tr("Rename Error"),
-                            tr("Symbol '%1' is defined in system header.")
-                                      .arg(oldStatement->fullName));
-                return;
-            }
-            CppRefacter refactor;
-            refactor.findOccurence(editor,oldCaretXY);
-            showSearchPanel(true);
-            return;
-        }
-    }
-    //not in project
-    PStatement oldStatement = editor->parser()->findStatementOf(
-                    editor->filename(),
-                    expression,
-                    oldCaretXY.line);
-    if (!oldStatement)
-        return;
-    QString word = oldStatement->command;
-    if (word.isEmpty())
-        return;
-    if (isCppKeyword(word)) {
-        return;
-    }
-
-    bool ok;
-    QString newWord = QInputDialog::getText(editor,
-                                            tr("Rename Symbol"),
-                                            tr("New Name"),
-                                            QLineEdit::Normal,word, &ok);
-    if (!ok)
-        return;
-
-    if (word == newWord)
-        return;
-
-    if (!editor->inProject() && editor->modified() ) {
-        PCppParser parser = editor->parser();
-        //here we must reparse the file in sync, or rename may fail
-        parser->parseFile(editor->filename(), editor->inProject(), false, false);
-    }
-    CppRefacter refactor;
-
-    refactor.renameSymbol(editor,oldCaretXY,newWord);
-    editor->reparse(true);
-    editor->checkSyntaxInBack();
-    editor->reparseTodo();
 }
 
 
@@ -8249,14 +7452,6 @@ void MainWindow::on_actionWatch_triggered()
     bool state = ui->actionWatch->isChecked();
     ui->actionWatch->setChecked(state);
     showHideInfosTab(ui->tabWatch,state);
-}
-
-
-void MainWindow::on_actionStructure_triggered()
-{
-    bool state = ui->actionStructure->isChecked();
-    ui->actionStructure->setChecked(state);
-    showHideInfosTab(ui->tabStructure,state);
 }
 
 
@@ -9071,15 +8266,6 @@ void MainWindow::on_actionGoto_block_end_triggered()
         editor->gotoBlockEnd();
 }
 
-
-void MainWindow::on_actionSwitchHeaderSource_triggered()
-{
-    Editor *editor=mEditorList->getEditor();
-    QString file=switchHeaderSourceTarget(editor);
-    if (!file.isEmpty()) {
-        openFile(file);
-    }
-}
 
 SearchDialog *MainWindow::searchDialog() const
 {

@@ -18,8 +18,20 @@
 #define CODESNIPPETSMANAGER_H
 
 #include <QObject>
-#include "parser/parserutils.h"
 #include <QAbstractListModel>
+#include <QString>
+#include <QList>
+#include <memory>
+
+struct CodeSnippet {
+    QString caption; //Name
+    QString prefix; //Prefix used in code suggestion
+    QString code;  //Code body
+    QString desc;  //Description
+    int section;  //Section in the menu
+};
+
+using PCodeSnippet = std::shared_ptr<CodeSnippet>;
 
 class CodeSnippetsModel: public QAbstractListModel {
     Q_OBJECT

@@ -292,12 +292,6 @@
     <addaction name="actionSubmit_Issues"/>
     <addaction name="actionAbout"/>
    </widget>
-   <widget class="QMenu" name="menuRefactor">
-    <property name="title">
-     <string>Refactor</string>
-    </property>
-    <addaction name="actionRename_Symbol"/>
-   </widget>
    <widget class="QMenu" name="menuView">
     <property name="title">
      <string>View</string>
@@ -343,7 +337,6 @@
    <addaction name="menuView"/>
    <addaction name="menuSearch"/>
    <addaction name="menuCode"/>
-   <addaction name="menuRefactor"/>
    <addaction name="menuProject"/>
    <addaction name="menuExecute"/>
    <addaction name="menuTools"/>
@@ -636,44 +629,6 @@
         </property>
         <attribute name="headerDefaultSectionSize">
          <number>100</number>
-        </attribute>
-       </widget>
-      </item>
-     </layout>
-    </widget>
-    <widget class="QWidget" name="tabStructure">
-     <property name="autoFillBackground">
-      <bool>true</bool>
-     </property>
-     <attribute name="title">
-      <string>Structure</string>
-     </attribute>
-     <layout class="QVBoxLayout" name="verticalLayout_5">
-      <property name="spacing">
-       <number>0</number>
-      </property>
-      <property name="leftMargin">
-       <number>0</number>
-      </property>
-      <property name="topMargin">
-       <number>0</number>
-      </property>
-      <property name="rightMargin">
-       <number>0</number>
-      </property>
-      <property name="bottomMargin">
-       <number>0</number>
-      </property>
-      <item>
-       <widget class="QTreeView" name="classBrowser">
-        <property name="horizontalScrollBarPolicy">
-         <enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOn</enum>
-        </property>
-        <property name="rootIsDecorated">
-         <bool>true</bool>
-        </property>
-        <attribute name="headerVisible">
-         <bool>false</bool>
         </attribute>
        </widget>
       </item>
@@ -2514,27 +2469,6 @@
     <string>Breakpoint property...</string>
    </property>
   </action>
-  <action name="actionGoto_Declaration">
-   <property name="text">
-    <string>Goto Declaration</string>
-   </property>
-   <property name="shortcut">
-    <string>Ctrl+J</string>
-   </property>
-  </action>
-  <action name="actionGoto_Definition">
-   <property name="text">
-    <string>Goto Definition</string>
-   </property>
-   <property name="shortcut">
-    <string>Ctrl+Shift+J</string>
-   </property>
-  </action>
-  <action name="actionFind_references">
-   <property name="text">
-    <string>Find references</string>
-   </property>
-  </action>
   <action name="actionOpen_Containing_Folder">
    <property name="text">
     <string>Open containing folder</string>
@@ -2594,14 +2528,6 @@
   <action name="actionAbout">
    <property name="text">
     <string>About</string>
-   </property>
-  </action>
-  <action name="actionRename_Symbol">
-   <property name="text">
-    <string>Rename Symbol</string>
-   </property>
-   <property name="shortcut">
-    <string>Shift+F6</string>
    </property>
   </action>
   <action name="actionPrint">
@@ -2708,14 +2634,6 @@
    </property>
    <property name="text">
     <string>Watch</string>
-   </property>
-  </action>
-  <action name="actionStructure">
-   <property name="checkable">
-    <bool>true</bool>
-   </property>
-   <property name="text">
-    <string>Structure</string>
    </property>
   </action>
   <action name="actionFiles">
@@ -2972,14 +2890,6 @@
    </property>
    <property name="shortcut">
     <string>Ctrl+Alt+Down</string>
-   </property>
-  </action>
-  <action name="actionSwitchHeaderSource">
-   <property name="text">
-    <string>Switch header/source</string>
-   </property>
-   <property name="toolTip">
-    <string>Switch Header/Source</string>
    </property>
   </action>
   <action name="actionTrim_trailing_spaces">

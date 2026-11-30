@@ -17,8 +17,6 @@
 #include "editorcodecompletionwidget.h"
 #include "ui_editorcodecompletionwidget.h"
 #include "../settings.h"
-#include "../mainwindow.h"
-#include "../symbolusagemanager.h"
 
 EditorCodeCompletionWidget::EditorCodeCompletionWidget(const QString& name, const QString& group,
                                                        QWidget *parent) :
@@ -26,7 +24,6 @@ EditorCodeCompletionWidget::EditorCodeCompletionWidget(const QString& name, cons
     ui(new Ui::EditorCodeCompletionWidget)
 {
     ui->setupUi(this);
-    ui->chkClearWhenEditorHidden->setVisible(false);
 }
 
 EditorCodeCompletionWidget::~EditorCodeCompletionWidget()
@@ -38,9 +35,6 @@ void EditorCodeCompletionWidget::doLoad()
 {
     ui->grpEnabled->setChecked(pSettings->codeCompletion().enabled());
 
-    ui->chkParseLocalFiles->setChecked(pSettings->codeCompletion().parseLocalHeaders());
-    ui->chkParseSystemFiles->setChecked(pSettings->codeCompletion().parseGlobalHeaders());
-
     ui->spinWidth->setValue(pSettings->codeCompletion().widthInColumns());
     ui->spinHeight->setValue(pSettings->codeCompletion().heightInLines());
 
@@ -51,11 +45,9 @@ void EditorCodeCompletionWidget::doLoad()
     ui->chkIgnoreCases->setChecked(pSettings->codeCompletion().ignoreCase());
     ui->chkAppendFunc->setChecked(pSettings->codeCompletion().appendFunc());
     ui->chkShowCodeIns->setChecked(pSettings->codeCompletion().showCodeIns());
-//    ui->chkClearWhenEditorHidden->setChecked(pSettings->codeCompletion().clearWhenEditorHidden());
     ui->chkHideSymbolsStartWithTwoUnderline->setChecked(pSettings->codeCompletion().hideSymbolsStartsWithTwoUnderLine());
     ui->chkHideSymbolsStartWithUnderline->setChecked(pSettings->codeCompletion().hideSymbolsStartsWithUnderLine());
 
-    ui->chkEditorShareCodeParser->setChecked(pSettings->codeCompletion().shareParser());
     ui->spinMinCharRequired->setValue(pSettings->codeCompletion().minCharRequired());
 }
 
@@ -64,8 +56,6 @@ void EditorCodeCompletionWidget::doSave()
     //font
     pSettings->codeCompletion().setEnabled(ui->grpEnabled->isChecked());
 
-    pSettings->codeCompletion().setParseLocalHeaders(ui->chkParseLocalFiles->isChecked());
-    pSettings->codeCompletion().setParseGlobalHeaders(ui->chkParseSystemFiles->isChecked());
 
     pSettings->codeCompletion().setWidthInColumns(ui->spinWidth->value());
     pSettings->codeCompletion().setHeightInLines(ui->spinHeight->value());
@@ -79,19 +69,8 @@ void EditorCodeCompletionWidget::doSave()
     pSettings->codeCompletion().setShowCodeIns(ui->chkShowCodeIns->isChecked());
     pSettings->codeCompletion().setMinCharRequired(ui->spinMinCharRequired->value());
 
-    //pSettings->codeCompletion().setClearWhenEditorHidden(ui->chkClearWhenEditorHidden->isChecked());
-
     pSettings->codeCompletion().setHideSymbolsStartsWithTwoUnderLine(ui->chkHideSymbolsStartWithTwoUnderline->isChecked());
     pSettings->codeCompletion().setHideSymbolsStartsWithUnderLine(ui->chkHideSymbolsStartWithUnderline->isChecked());
 
-    pSettings->codeCompletion().setShareParser(ui->chkEditorShareCodeParser->isChecked());
-
     pSettings->codeCompletion().save();
 }
-
-
-void EditorCodeCompletionWidget::on_btnClearUsageData_clicked()
-{
-    pMainWindow->symbolUsageManager()->reset();
-}
-

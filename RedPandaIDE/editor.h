@@ -23,9 +23,7 @@
 #include "qsynedit/qsynedit.h"
 #include "colorscheme.h"
 #include "common.h"
-#include "parser/cppparser.h"
 #include "widgets/codecompletionpopup.h"
-#include "widgets/headercompletionpopup.h"
 
 #define USER_CODE_IN_INSERT_POS "%INSERT%"
 #define USER_CODE_IN_REPL_POS_BEGIN "%REPL_BEGIN%"
@@ -186,13 +184,9 @@ public:
     void removeBreakpointFocus();
     void modifyBreakpointProperty(int line);
     void setActiveBreakpointFocus(int Line, bool setFocus=true);
-    QString getPreviousWordAtPositionForSuggestion(const QSynedit::BufferCoord& p, bool &hasTypeQualifier);
-    QString getPreviousWordAtPositionForCompleteFunctionDefinition(const QSynedit::BufferCoord& p);
     void reformat(bool doReparse=true);
     void replaceContent(const QString &newContent, bool doReparse=true);
     void checkSyntaxInBack();
-    void gotoDeclaration(const QSynedit::BufferCoord& pos);
-    void gotoDefinition(const QSynedit::BufferCoord& pos);
     void reparse(bool resetParser);
     void reparseTodo();
     void insertString(const QString& value, bool moveCursor);
@@ -201,7 +195,6 @@ public:
     void exportAsRTF(const QString& rtfFilename);
     void exportAsHTML(const QString& htmlFilename);
     void resetBreakpoints();
-    bool notParsed();
     void insertLine();
     void breakLine();
     void deleteWord();
@@ -215,20 +208,10 @@ public:
     void gotoBlockEnd();
     void showCodeCompletion();
 
-    QStringList getOwnerExpressionAndMemberAtPositionForCompletion(
-            const QSynedit::BufferCoord& pos,
-            QString& memberOperator,
-            QStringList& memberExpression);
     QString getWordForCompletionSearch(const QSynedit::BufferCoord& pos,bool permitTilde);
-    QStringList getExpressionAtPosition(
-            const QSynedit::BufferCoord& pos);
     void resetBookmarks();
 
-    const PCppParser &parser() const;
-
     void tab() override;
-
-    static PCppParser sharedParser(ParserLanguage language);
 
     void pageUp() { processCommand(QSynedit::EditCommand::PageUp); }
     void pageDown() { processCommand(QSynedit::EditCommand::PageDown); }
@@ -260,10 +243,8 @@ private slots:
     void onTipEvalValueReady(const QString& value);
     void onLinesDeleted(int first,int count);
     void onLinesInserted(int first,int count);
-    void onFunctionTipsTimer();
     void onAutoBackupTimer();
     void onTooltipTimer();
-    void onEndParsing();
 
 private:
     void resolveAutoDetectEncodingOption();
@@ -286,13 +267,10 @@ private:
     bool handleGlobalIncludeSkip();
 
     bool handleCodeCompletion(QChar key);
-    void initParser();
-    ParserLanguage calcParserLanguage();
     void undoSymbolCompletion(int pos);
     QuoteStatus getQuoteStatus();
 
     void showCompletion(const QString& preWord, bool autoComplete, CodeCompletionType type);
-    void showHeaderCompletion(bool autoComplete, bool forceShow=false);
 
     void initAutoBackup();
     void saveAutoBackup();
@@ -302,22 +280,14 @@ private:
 
     void completionInsert(bool appendFunc=false);
 
-    void headerCompletionInsert();
-
     bool onCompletionKeyPressed(QKeyEvent* event);
-    bool onHeaderCompletionKeyPressed(QKeyEvent* event);
     bool onCompletionInputMethod(QInputMethodEvent *event);
 
     TipType getTipType(QPoint point, QSynedit::BufferCoord& pos);
     void cancelHint();
-    QString getFileHint(const QString& s, bool fromNext);
-    QString getParserHint(const QStringList& expression,const QString& s, int line);
     void showDebugHint(const QString& s,int line);
     QString getErrorHint(const PSyntaxIssue& issue);
-    QString getHintForFunction(const PStatement& statement,
-                               const QString& filename, int line);
 
-    void updateFunctionTip(bool showTip);
     void clearUserCodeInTabStops();
     void popUserCodeInTabStops();
     void onExportedFormatToken(QSynedit::PSyntaxer syntaxer, int Line, int column, const QString& token,
@@ -353,10 +323,7 @@ private:
     QSet<int> mBreakpointLines;
     QSet<int> mBookmarkLines;
     int mActiveBreakpointLine;
-    PCppParser mParser;
     std::shared_ptr<CodeCompletionPopup> mCompletionPopup;
-    std::shared_ptr<HeaderCompletionPopup> mHeaderCompletionPopup;
-    bool mUseCppSyntax;
     QString mCurrentWord;
     QString mCurrentDebugTipWord;
     TipType mCurrentTipType;
@@ -376,16 +343,11 @@ private:
     QList<PTabStop> mUserCodeInTabStops;
     QSynedit::BufferCoord mHighlightCharPos1;
     QSynedit::BufferCoord mHighlightCharPos2;
-    std::shared_ptr<QHash<StatementKind, std::shared_ptr<ColorSchemeItem> > > mStatementColors;
-    QTimer mFunctionTipTimer;
     QTimer mAutoBackupTimer;
     QTimer mTooltipTimer;
     int mHoverModifiedLine;
     int mWheelAccumulatedDelta;
-    QMap<QString,StatementKind> mIdentCache;
     qint64 mLastFocusOutTime;
-
-    static QHash<ParserLanguage,std::weak_ptr<CppParser>> mSharedParsers;
 
     // SynEdit interface
 protected:
@@ -400,12 +362,6 @@ public:
 
     // QWidget interface
     void setProject(Project* pProject);
-
-    bool useCppSyntax() const;
-    void setUseCppSyntax(bool newUseCppSyntax);
-
-    const std::shared_ptr<QHash<StatementKind, std::shared_ptr<ColorSchemeItem> > > &statementColors() const;
-    void setStatementColors(const std::shared_ptr<QHash<StatementKind, std::shared_ptr<ColorSchemeItem> > > &newStatementColors);
 
     const QDateTime &hideTime() const;
     void setHideTime(const QDateTime &newHideTime);

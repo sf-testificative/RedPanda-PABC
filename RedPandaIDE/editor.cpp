@@ -38,7 +38,6 @@
 #include <QMimeData>
 #include <QTemporaryFile>
 #include <qsynedit/document.h>
-#include <qsynedit/syntaxer/cpp.h>
 #include <qsynedit/syntaxer/asm.h>
 #include <qsynedit/exporter/rtfexporter.h>
 #include <qsynedit/exporter/htmlexporter.h>
@@ -56,20 +55,6 @@
 #include <qt_utils/charsetinfo.h>
 #include "utils/escape.h"
 #include "intellisensemanager.h"
-
-QHash<ParserLanguage,std::weak_ptr<CppParser>> Editor::mSharedParsers;
-
-static QSet<QString> CppTypeQualifiers {
-    "const",
-    "consteval",
-    "constexpr",
-    "constinit",
-    "extern",
-    "static",
-    "mutable",
-    "volatile",
-    "inline"
-};
 
 Editor::Editor(QWidget *parent):
     Editor(parent,"untitled",ENCODING_AUTO_DETECT,nullptr,true,nullptr)
@@ -102,7 +87,6 @@ Editor::Editor(QWidget *parent, const QString& filename,
     mHighlightCharPos1 = QSynedit::BufferCoord{0,0};
     mHighlightCharPos2 = QSynedit::BufferCoord{0,0};
     mCurrentLineModified = false;
-    mUseCppSyntax = pSettings->editor().defaultFileCpp();
     if (mFilename.isEmpty()) {
         mFilename = QString("untitled%1").arg(getNewFileNumber());
     }
@@ -132,20 +116,12 @@ Editor::Editor(QWidget *parent, const QString& filename,
     }
     resolveAutoDetectEncodingOption();
 
-    if (mProject) {
-        if (syntaxer && syntaxer->language() == QSynedit::ProgrammingLanguage::CPP)
-            mParser = mProject->cppParser();
-    } else {
-        initParser();
-    }
-
     if (shouldOpenInReadonly()) {
         this->setModified(false);
         setReadOnly(true);
     }
 
     mCompletionPopup = pMainWindow->completionPopup();
-    mHeaderCompletionPopup = pMainWindow->headerCompletionPopup();
 
     applySettings();
     applyColorScheme(pSettings->editor().colorScheme());
@@ -206,7 +182,6 @@ Editor::Editor(QWidget *parent, const QString& filename,
         resetBreakpoints();
     }
 
-    mStatementColors = pMainWindow->statementColors();
     if (mParentPageControl) {
         //first showEvent triggered here
         mParentPageControl->addTab(this,"");
@@ -218,8 +193,6 @@ Editor::Editor(QWidget *parent, const QString& filename,
     }
 
     if (inTab()) {
-        connect(&mFunctionTipTimer, &QTimer::timeout,
-            this, &Editor::onFunctionTipsTimer);
         mAutoBackupTimer.setInterval(1);
         connect(&mAutoBackupTimer, &QTimer::timeout,
             this, &Editor::onAutoBackupTimer);
@@ -287,16 +260,6 @@ void Editor::loadFile(QString filename) {
     updateCaption();
     if (inTab())
         pMainWindow->updateForEncodingInfo(this);
-    switch(getFileType(mFilename)) {
-    case FileType::CppSource:
-        mUseCppSyntax = true;
-        break;
-    case FileType::CSource:
-        mUseCppSyntax = false;
-        break;
-    default:
-        mUseCppSyntax = pSettings->editor().defaultFileCpp();
-    }
     reparse(true);
     if (pSettings->editor().syntaxCheckWhenLineChanged()) {
         checkSyntaxInBack();
@@ -464,9 +427,6 @@ bool Editor::saveAs(const QString &name, bool fromProject){
 
     clearSyntaxIssues();
     pMainWindow->fileSystemWatcher()->removePath(mFilename);
-    if (pSettings->codeCompletion().enabled() && mParser && !inProject()) {
-        mParser->invalidateFile(mFilename);
-    }
 
     if (pSettings->editor().autoFormatWhenSaved()) {
         reformat(false);
@@ -487,16 +447,6 @@ bool Editor::saveAs(const QString &name, bool fromProject){
         mProject->associateEditor(this);
     }
     pMainWindow->fileSystemWatcher()->addPath(mFilename);
-    switch(getFileType(mFilename)) {
-    case FileType::CppSource:
-        mUseCppSyntax = true;
-        break;
-    case FileType::CSource:
-        mUseCppSyntax = false;
-        break;
-    default:
-        mUseCppSyntax = pSettings->editor().defaultFileCpp();
-    }
 
     //update (reassign syntaxer)
     QSynedit::PSyntaxer newSyntaxer = syntaxerManager.getSyntaxer(mFilename);
@@ -515,7 +465,6 @@ bool Editor::saveAs(const QString &name, bool fromProject){
     applyColorScheme(pSettings->editor().colorScheme());
 
     if (!inProject()) {
-        initParser();
         reparse(false);
         reparseTodo();
     }
@@ -555,25 +504,12 @@ void Editor::setFilename(const QString &newName)
 
     clearSyntaxIssues();
     pMainWindow->fileSystemWatcher()->removePath(oldName);
-    if (pSettings->codeCompletion().enabled() && mParser && !inProject()) {
-        mParser->invalidateFile(oldName);
-    }
 
     mFilename = newName;
     if (mProject) {
         mProject->associateEditor(this);
     }
     pMainWindow->fileSystemWatcher()->addPath(mFilename);
-    switch(getFileType(mFilename)) {
-    case FileType::CppSource:
-        mUseCppSyntax = true;
-        break;
-    case FileType::CSource:
-        mUseCppSyntax = false;
-        break;
-    default:
-        mUseCppSyntax = pSettings->editor().defaultFileCpp();
-    }
 
     //update (reassign syntaxer)
     QSynedit::PSyntaxer newSyntaxer = syntaxerManager.getSyntaxer(mFilename);
@@ -592,7 +528,6 @@ void Editor::setFilename(const QString &newName)
     applyColorScheme(pSettings->editor().colorScheme());
 
     if (!inProject()) {
-        initParser();
         reparse(false);
         reparseTodo();
     }
@@ -724,7 +659,7 @@ void Editor::undoSymbolCompletion(int pos)
     }
 
     if ((deletedChar == '<') &&
-            !(mParser && mParser->isIncludeLine(lineText())))
+            !(pSettings->editor().completeGlobalInclude()))
         return;
     if ( (pSettings->editor().completeBracket() && (deletedChar == '[') && (nextChar == ']')) ||
          (pSettings->editor().completeParenthese() && (deletedChar == '(') && (nextChar == ')')) ||
@@ -767,7 +702,6 @@ void Editor::focusInEvent(QFocusEvent *event)
 {
     QSynEdit::focusInEvent(event);
     if (inTab()) {
-        pMainWindow->updateClassBrowserForEditor(this);
         pMainWindow->updateAppTitle(this);
         pMainWindow->updateEditorActions(this);
         pMainWindow->updateForEncodingInfo(this);
@@ -779,10 +713,6 @@ void Editor::focusInEvent(QFocusEvent *event)
 void Editor::focusOutEvent(QFocusEvent *event)
 {
     QSynEdit::focusOutEvent(event);
-    //pMainWindow->updateClassBrowserForEditor(nullptr);
-    if (!pMainWindow->isQuitting()) {
-        pMainWindow->functionTip()->hide();
-    }
     mLastFocusOutTime = QDateTime::currentMSecsSinceEpoch();
 }
 
@@ -799,7 +729,6 @@ void Editor::keyPressEvent(QKeyEvent *event)
     if (event->modifiers() == Qt::ControlModifier
             && event->key() == Qt::Key_Control
             && !mCompletionPopup->isVisible()
-            && !mHeaderCompletionPopup->isVisible()
             ) {
         //setMouseTracking(true);
         handled=true;
@@ -839,33 +768,8 @@ void Editor::keyPressEvent(QKeyEvent *event)
                     handled = true;
                     QStringList insertString;
                     insertString.append("");
-                    PStatement function;
-                    if (mParser)
-                        function = mParser->findFunctionAt(mFilename,caretY()+1);
-                    if (function) {
-                        QStringList params;
-                        QString funcName = function->command;
-                        bool isVoid = (function->type  == "void");
-                        foreach (const PStatement& child, function->children) {
-                            if (child->kind == StatementKind::Parameter)
-                                params.append(child->command);
-                        }
-                        insertString.append(QString(" * @brief ")+USER_CODE_IN_INSERT_POS);
-                        if (!params.isEmpty())
-                            insertString.append(" * ");
-                        foreach (const QString& param, params) {
-                            insertString.append(QString(" * @param %1 %2")
-                                                .arg(param, USER_CODE_IN_INSERT_POS));
-                        }
-                        if (!isVoid) {
-                            insertString.append(" * ");
-                            insertString.append(QString(" * @return ")+USER_CODE_IN_INSERT_POS);
-                        }
-                        insertString.append(" */");
-                    } else {
-                        insertString.append(QString(" * ")+USER_CODE_IN_INSERT_POS);
-                        insertString.append(" */");
-                    }
+                    insertString.append(QString(" * ")+USER_CODE_IN_INSERT_POS);
+                    insertString.append(" */");
                     insertCodeSnippet(linesToText(insertString));
                 } else {
                     sLine=trimLeft(lineText());
@@ -893,7 +797,6 @@ void Editor::keyPressEvent(QKeyEvent *event)
             invalidateLine(caretY());
             clearUserCodeInTabStops();
         }
-        pMainWindow->functionTip()->hide();
         return;
     case Qt::Key_Tab:
         handled = true;
@@ -904,20 +807,10 @@ void Editor::keyPressEvent(QKeyEvent *event)
         shifttab();
         return;
     case Qt::Key_Up:
-        if (pMainWindow->functionTip()->isVisible()) {
-            handled = true;
-            pMainWindow->functionTip()->previousTip();
-        } else {
-            clearUserCodeInTabStops();
-        }
+        clearUserCodeInTabStops();
         return;
     case Qt::Key_Down:
-        if (pMainWindow->functionTip()->isVisible()) {
-            handled = true;
-            pMainWindow->functionTip()->nextTip();
-        } else {
-            clearUserCodeInTabStops();
-        }
+        clearUserCodeInTabStops();
         return;
     case Qt::Key_Delete:
         // remove completed character
@@ -948,151 +841,15 @@ void Editor::keyPressEvent(QKeyEvent *event)
         if (pSettings->codeCompletion().enabled()
                 && pSettings->codeCompletion().showCompletionWhileInput()
                 && idCharPressed>=pSettings->codeCompletion().minCharRequired()) {
-            if (mParser) {
-                if (mParser->isIncludeLine(lineText())) {
-                    // is a #include line
-                    processCommand(QSynedit::EditCommand::Char,ch,nullptr);
-                    showHeaderCompletion(false);
-                    handled=true;
-                    return;
-                } else {
-                    bool hasTypeQualifier;
-                    QString lastWord = getPreviousWordAtPositionForSuggestion(ws, hasTypeQualifier);
-                    if (mParser && (!lastWord.isEmpty() || hasTypeQualifier)) {
-                        if (lastWord.isEmpty()) {
-                            Q_ASSERT(hasTypeQualifier);
-                            processCommand(QSynedit::EditCommand::Char,ch,nullptr);
-                            showCompletion(lastWord,false, CodeCompletionType::Types);
-                            handled=true;
-                            return;
-                        } else if ( lastWord == "typedef" ) {
-                            processCommand(QSynedit::EditCommand::Char,ch,nullptr);
-                            showCompletion(lastWord,false, CodeCompletionType::Types);
-                            handled=true;
-                            return;
-                        } else if (lastWord == "using") {
-                            processCommand(QSynedit::EditCommand::Char,ch,nullptr);
-                            showCompletion(lastWord,false, CodeCompletionType::ComplexKeyword);
-                            handled=true;
-                            return;
-                        } else if (lastWord == "namespace") {
-                            processCommand(QSynedit::EditCommand::Char,ch,nullptr);
-                            showCompletion(lastWord,false, CodeCompletionType::Namespaces);
-                            handled=true;
-                            return;
-                        } else if (CppTypeKeywords.contains(lastWord)) {
-                            PStatement currentScope = mParser->findScopeStatement(mFilename,caretY());
-                            while(currentScope && currentScope->kind==StatementKind::Block) {
-                                currentScope = currentScope->parentScope.lock();
-                            }
-                            if (!currentScope || currentScope->kind == StatementKind::Namespace
-                                   || currentScope->kind == StatementKind::Class) {
-                                //may define a function
-                                processCommand(QSynedit::EditCommand::Char,ch,nullptr);
-                                showCompletion(lastWord,false,CodeCompletionType::FunctionWithoutDefinition);
-                                handled=true;
-                                return;
-                            }
-                            if (lastWord == "long" ||
-                                    lastWord == "short" ||
-                                    lastWord == "signed" ||
-                                    lastWord == "unsigned") {
-                                processCommand(QSynedit::EditCommand::Char,ch,nullptr);
-                                showCompletion(lastWord,false, CodeCompletionType::ComplexKeyword);
-                                handled=true;
-                                return;
-                            }
-
-
-                            //last word is a type keyword, this is a var or param define, and dont show suggestion
-                            return;
-                        } else if (lastWord == "#ifdef" || lastWord == "#ifndef" || lastWord == "#undef") {
-                            processCommand(QSynedit::EditCommand::Char,ch,nullptr);
-                            showCompletion(lastWord,false, CodeCompletionType::Macros);
-                            handled=true;
-                            return;
-                        }
-                        PStatement statement = mParser->findStatementOf(
-                                    mFilename,
-                                    lastWord,
-                                    caretY());
-                        StatementKind kind = getKindOfStatement(statement);
-                        if (kind == StatementKind::Class
-                                || kind == StatementKind::EnumClassType
-                                || kind == StatementKind::EnumType
-                                || kind == StatementKind::Typedef) {
-
-                            PStatement currentScope = mParser->findScopeStatement(mFilename,caretY());
-                            while(currentScope && currentScope->kind==StatementKind::Block) {
-                                currentScope = currentScope->parentScope.lock();
-                            }
-                            if (!currentScope || currentScope->kind == StatementKind::Namespace) {
-                                //may define a function
-                                processCommand(QSynedit::EditCommand::Char,ch,nullptr);
-                                showCompletion("",false,CodeCompletionType::FunctionWithoutDefinition);
-                                handled=true;
-                                return;
-                            }
-
-                            //last word is a typedef/class/struct, this is a var or param define, and dont show suggestion
-                            return;
-                        }
-                    }
-                    lastWord = getPreviousWordAtPositionForCompleteFunctionDefinition(ws);
-                    if (mParser && !lastWord.isEmpty()) {
-                        PStatement currentScope = mParser->findScopeStatement(mFilename,caretY());
-                        while(currentScope && currentScope->kind==StatementKind::Block) {
-                            currentScope = currentScope->parentScope.lock();
-                        }
-                        if (!currentScope || currentScope->kind == StatementKind::Namespace) {
-                            //may define a function
-                            processCommand(QSynedit::EditCommand::Char,ch,nullptr);
-                            showCompletion("",false,CodeCompletionType::FunctionWithoutDefinition);
-                            handled=true;
-                            return;
-                        }
-                    }
-                    processCommand(QSynedit::EditCommand::Char,ch,nullptr);
-                    showCompletion("",false,CodeCompletionType::Normal);
-                    handled=true;
-                    return;
-                }
-            } else {
-                //show keywords
-                //pMainWindow->logToolsOutput("Hatsune Miku" + QString::fromStdString(std::to_string(rand())));
-                processCommand(QSynedit::EditCommand::Char,ch,nullptr);
-                showCompletion("",false,CodeCompletionType::KeywordsOnly);
-                handled=true;
-                return;
-            }
+            processCommand(QSynedit::EditCommand::Char,ch,nullptr);
+            showCompletion("",false,CodeCompletionType::KeywordsOnly);
+            handled=true;
+            return;
         }
     } else {
         if (pSettings->codeCompletion().enabled()
                 && pSettings->codeCompletion().showCompletionWhileInput() ) {
-            if (mParser && mParser->isIncludeLine(lineText())
-                    && ch.isDigit()) {
-                // is a #include line
-                processCommand(QSynedit::EditCommand::Char,ch,nullptr);
-                showHeaderCompletion(false);
-                handled=true;
-                return;
-            } else if (syntaxer()->language()==QSynedit::ProgrammingLanguage::CPP) {
-                //preprocessor ?
-                if ((idCharPressed==0) && (ch=='#') && lineText().isEmpty()) {
-                    processCommand(QSynedit::EditCommand::Char,ch,nullptr);
-                    showCompletion("",false,CodeCompletionType::Normal);
-                    handled=true;
-                    return;
-                }
-                //javadoc directive?
-                if  ((idCharPressed==0) && (ch=='@') &&
-                      lineText().trimmed().startsWith('*')) {
-                    processCommand(QSynedit::EditCommand::Char,ch,nullptr);
-                    showCompletion("",false,CodeCompletionType::Normal);
-                    handled=true;
-                    return;
-                }
-            } else if (syntaxer()->language()==QSynedit::ProgrammingLanguage::LUA) {
+            if (syntaxer()->language()==QSynedit::ProgrammingLanguage::LUA) {
                 if (ch=='.') {
                     processCommand(QSynedit::EditCommand::Char,ch,nullptr);
                     showCompletion("",false,CodeCompletionType::KeywordsOnly);
@@ -1142,10 +899,6 @@ void Editor::keyPressEvent(QKeyEvent *event)
         }
         case '<':
         case '>':
-            if (mParser && mParser->isIncludeLine(lineText())) {
-                handled = handleSymbolCompletion(ch);
-                return;
-            }
             break;
         case '.':
 
@@ -1177,11 +930,7 @@ void Editor::mouseMoveEvent(QMouseEvent *event)
 
         QSynedit::BufferCoord p;
         TipType reason = getTipType(event->pos(),p);
-        if (reason == TipType::Preprocessor) {
-            QString sLine = lineText(p.line);
-            if (mParser->isIncludeNextLine(sLine) || mParser->isIncludeLine(sLine))
-                updateHoverLink(p.line);
-        } else if (reason == TipType::Identifier) {
+        if (reason == TipType::Identifier) {
             updateHoverLink(p.line);
         } else {
             cancelHoverLink();
@@ -1226,31 +975,6 @@ void Editor::onGutterPaint(QPainter &painter, int aLine, int X, int Y)
     }
 }
 
-void setIncludeUnderline(const QString& lineText, int startPos,
-                  const QChar& quoteEndChar,
-                  QSynedit::PSyntaxer syntaxer,
-                  QColor foreColor,
-                  QSynedit::EditingAreaList &areaList
-                  ) {
-    int pos1=startPos;
-    int pos2=lineText.indexOf(quoteEndChar,pos1+1);
-    if (pos1>=0 && pos2>=0 && pos1 < pos2 ) {
-        QSynedit::PEditingArea p=std::make_shared<QSynedit::EditingArea>();
-        p->beginX = pos1+2;
-        p->endX = pos2+1;
-        p->type = QSynedit::EditingAreaType::eatUnderLine;
-        if (syntaxer) {
-            if (quoteEndChar=='\"')
-                p->color = syntaxer->stringAttribute()->foreground();
-            else
-                p->color = syntaxer->identifierAttribute()->foreground();
-        } else {
-            p->color = foreColor;
-        }
-        areaList.append(p);
-    }
-}
-
 void Editor::onGetEditingAreas(int line, QSynedit::EditingAreaList &areaList)
 {
     areaList.clear();
@@ -1280,20 +1004,7 @@ void Editor::onGetEditingAreas(int line, QSynedit::EditingAreaList &areaList)
         }
     }
     QString sLine = lineText(line);
-    if (mParser && mParser->isIncludeLine(sLine)) {
-        if (line == mHoverModifiedLine) {
-            int i=0;
-            while (i<sLine.length() && sLine[i]!='<' && sLine[i]!='\"')
-                i++;
-            if (i<sLine.length()) {
-                if (sLine[i]=='<') {
-                    setIncludeUnderline(sLine,i,'>',syntaxer(), foregroundColor(), areaList);
-                } else {
-                    setIncludeUnderline(sLine,i,'"',syntaxer(), foregroundColor(), areaList);
-                }
-            }
-        }
-    }
+    Q_UNUSED(sLine)
 }
 
 bool Editor::onGetSpecialLineColors(int Line, QColor &foreground, QColor &backgroundColor)
@@ -1318,103 +1029,7 @@ void Editor::onPreparePaintHighlightToken(int line, int aChar, const QString &to
     if (token.isEmpty())
         return;
 
-    if (mParser) {
-        // ifdef lines
-        if (!mParser->isLineVisible(mFilename, line)) {
-            background = syntaxer()->commentAttribute()->background();
-            if (attr->tokenType() != QSynedit::TokenType::Space)
-                foreground = syntaxer()->commentAttribute()->foreground();
-            return;
-        }
-        QString sLine = lineText(line);
-        if (mParser->isIncludeLine(sLine) && attr->tokenType() != QSynedit::TokenType::Comment) {
-            // #include header names (<>)
-            int pos1=sLine.indexOf("<")+1;
-            int pos2=sLine.indexOf(">",pos1);
-            if (pos1>0 && pos2>0 && pos1<aChar && aChar<pos2) {
-                style = syntaxer()->identifierAttribute()->styles();
-                foreground = syntaxer()->identifierAttribute()->foreground();
-                background = syntaxer()->identifierAttribute()->background();
-            }
-            return;
-        } else if (mParser->enabled() && attr->tokenType() == QSynedit::TokenType::Identifier) {
-            //Syntax color for different identifier types
-            QSynedit::BufferCoord p{aChar,line};
-
-            StatementKind kind;
-            if (mParser->parsing()){
-                kind=mIdentCache.value(QString("%1 %2").arg(aChar).arg(token),StatementKind::Unknown);
-            } else {
-                QStringList expression = getExpressionAtPosition(p);
-                PStatement statement = parser()->findStatementOf(
-                            filename(),
-                            expression,
-                            p.line);
-                while (statement && statement->kind == StatementKind::Alias)
-                    statement = mParser->findAliasedStatement(statement);
-                kind = getKindOfStatement(statement);
-                mIdentCache.insert(QString("%1 %2").arg(aChar).arg(token),kind);
-            }
-            if (kind == StatementKind::Unknown) {
-                QSynedit::BufferCoord pBeginPos,pEndPos;
-                QString s= getWordAtPosition(this,p, pBeginPos,pEndPos, WordPurpose::wpInformation);
-                if ((pEndPos.line>=1)
-                  && (pEndPos.ch>=0)
-                  && (pEndPos.ch+1 < lineText(pEndPos.line).length())
-                  && (lineText(pEndPos.line)[pEndPos.ch+1] == '(')) {
-                    kind = StatementKind::Function;
-                } else {
-                    kind = StatementKind::Variable;
-                }
-            }
-            PColorSchemeItem item = mStatementColors->value(kind,PColorSchemeItem());
-
-            if (item) {
-                foreground = item->foreground();
-                background = item->background();
-                style.setFlag(QSynedit::FontStyle::fsBold,item->bold());
-                style.setFlag(QSynedit::FontStyle::fsItalic,item->italic());
-                style.setFlag(QSynedit::FontStyle::fsUnderline,item->underlined());
-                style.setFlag(QSynedit::FontStyle::fsStrikeOut,item->strikeout());
-            } else {
-                foreground = syntaxer()->identifierAttribute()->foreground();
-                background = syntaxer()->identifierAttribute()->background();
-            }
-            if (line == mHoverModifiedLine) {
-                QSynedit::BufferCoord p;
-                if (pointToCharLine(mapFromGlobal(QCursor::pos()),p)) {
-                    if (line==p.line && (aChar<=p.ch && p.ch<aChar+token.length())) {
-                        style.setFlag(QSynedit::FontStyle::fsUnderline);
-                    }
-                }
-            }
-        }
-    }
-
     if (attr) {
-        if (attr->tokenType() == QSynedit::TokenType::Keyword) {
-            //C++ type keywords
-            if (CppTypeKeywords.contains(token)
-                    ||
-                    (
-                        syntaxer()->language()==QSynedit::ProgrammingLanguage::CPP
-                        &&
-                        ((QSynedit::CppSyntaxer*)syntaxer().get())->customTypeKeywords().contains(token)
-                        )
-                )
-            {
-                PColorSchemeItem item = mStatementColors->value(StatementKind::KeywordType,PColorSchemeItem());
-
-                if (item) {
-                    foreground = item->foreground();
-                    background = item->background();
-                    style.setFlag(QSynedit::FontStyle::fsBold,item->bold());
-                    style.setFlag(QSynedit::FontStyle::fsItalic,item->italic());
-                    style.setFlag(QSynedit::FontStyle::fsUnderline,item->underlined());
-                    style.setFlag(QSynedit::FontStyle::fsStrikeOut,item->strikeout());
-                }
-            }
-        }
         if (((attr->tokenType() == QSynedit::TokenType::Identifier)
              || (attr->tokenType() == QSynedit::TokenType::Keyword)
              || (attr->tokenType() == QSynedit::TokenType::Preprocessor)
@@ -1462,8 +1077,7 @@ bool Editor::event(QEvent *event)
             && qApp->mouseButtons() == Qt::NoButton
             && pSettings->editor().enableTooltips()
             && !mCompletionPopup->isVisible()
-            && !pMainWindow->functionTip()->isVisible()
-            && !mHeaderCompletionPopup->isVisible()) {
+            ) {
         cancelHint();
         mTooltipTimer.stop();
         if (pSettings->editor().tipsDelay()>0) {
@@ -1486,27 +1100,6 @@ bool Editor::event(QEvent *event)
 
 void Editor::mouseReleaseEvent(QMouseEvent *event)
 {
-    // if ctrl+clicked
-    if ((event->modifiers() == Qt::ControlModifier)
-            && (event->button() == Qt::LeftButton)) {
-        QSynedit::BufferCoord p;
-        if (mParser && pointToCharLine(event->pos(),p)) {
-            cancelHoverLink();
-            QString sLine = lineText(p.line);
-            if (mParser->isIncludeNextLine(sLine)) {
-                QString filename = mParser->getHeaderFileName(mFilename,sLine, true);
-                pMainWindow->openFile(filename);
-                return;
-            } if (mParser->isIncludeLine(sLine)) {
-                QString filename = mParser->getHeaderFileName(mFilename,sLine);
-                pMainWindow->openFile(filename);
-                return;
-            } else if (mParser->enabled()) {
-                gotoDefinition(p);
-                return;
-            }
-        }
-    }
     QSynedit::QSynEdit::mouseReleaseEvent(event);
 }
 
@@ -1526,28 +1119,7 @@ void Editor::inputMethodEvent(QInputMethodEvent *event)
             int idCharPressed=caretX()-ws.ch;
             idCharPressed += s.length();
             if (idCharPressed>=pSettings->codeCompletion().minCharRequired()) {
-                bool hasTypeQualifier;
-                QString lastWord = getPreviousWordAtPositionForSuggestion(caretXY(), hasTypeQualifier);
-                if (mParser && !lastWord.isEmpty()) {
-                    if (CppTypeKeywords.contains(lastWord)) {
-                        return;
-                    }
-                    PStatement statement = mParser->findStatementOf(
-                                mFilename,
-                                lastWord,
-                                caretY());
-                    StatementKind kind = getKindOfStatement(statement);
-                    if (kind == StatementKind::Class
-                            || kind == StatementKind::EnumClassType
-                            || kind == StatementKind::EnumType
-                            || kind == StatementKind::Typedef) {
-                        //last word is a typedef/class/struct, this is a var or param define, and dont show suggestion
-  //                      if devEditor.UseTabnine then
-  //                        ShowTabnineCompletion;
-                        return;
-                    }
-                }
-                showCompletion("",false,CodeCompletionType::Normal);
+                showCompletion("",false,CodeCompletionType::KeywordsOnly);
                 return;
             }
         }
@@ -1556,12 +1128,8 @@ void Editor::inputMethodEvent(QInputMethodEvent *event)
 
 void Editor::closeEvent(QCloseEvent *)
 {
-    if (mHeaderCompletionPopup)
-        mHeaderCompletionPopup->hide();
     if (mCompletionPopup)
         mCompletionPopup->hide();
-    if (pMainWindow->functionTip())
-        pMainWindow->functionTip()->hide();
     if (inTab()) {
         pMainWindow->updateForEncodingInfo(true);
         pMainWindow->updateStatusbarForLineCol(true);
@@ -1571,21 +1139,6 @@ void Editor::closeEvent(QCloseEvent *)
 
 void Editor::showEvent(QShowEvent */*event*/)
 {
-//    if (pSettings->codeCompletion().clearWhenEditorHidden()
-//            && !inProject()) {
-////        initParser();
-//    }
-    if (mParser && !pMainWindow->isClosingAll()
-            && !pMainWindow->isQuitting()
-            && !mParser->isFileParsed(mFilename)
-            ) {
-        connect(mParser.get(),
-                &CppParser::onEndParsing,
-                this,
-                &Editor::onEndParsing);
-        if (!pMainWindow->openingFiles() && !pMainWindow->openingProject())
-            reparse(false);
-    }
     if (inTab()) {
         pMainWindow->debugger()->setIsForProject(inProject());
         pMainWindow->bookmarkModel()->setIsForProject(inProject());
@@ -1597,12 +1150,10 @@ void Editor::showEvent(QShowEvent */*event*/)
             && !pMainWindow->openingFiles()
             && !pMainWindow->openingProject()) {
         if (!inProject() || !pMainWindow->closingProject()) {
-            checkSyntaxInBack();
             reparseTodo();
         }
     }
     if (inTab()) {
-        pMainWindow->updateClassBrowserForEditor(this);
         pMainWindow->updateAppTitle(this);
         pMainWindow->updateEditorActions(this);
         pMainWindow->updateForEncodingInfo(this);
@@ -1618,19 +1169,6 @@ void Editor::showEvent(QShowEvent */*event*/)
 
 void Editor::hideEvent(QHideEvent */*event*/)
 {
-//    if (pSettings->codeCompletion().clearWhenEditorHidden()
-//            && !inProject() && mParser
-//            && !pMainWindow->isMinimized()) {
-//        //recreate a parser, to totally clean memories the parser uses;
-//        if (!pMainWindow->openingFiles() && !pMainWindow->openingProject())
-//            resetCppParser(mParser);
-//    }
-    if (mParser) {
-        disconnect(mParser.get(),
-                &CppParser::onEndParsing,
-                this,
-                &Editor::onEndParsing);
-    }
     if (!pMainWindow->isQuitting()) {
         pMainWindow->updateForEncodingInfo(nullptr);
         pMainWindow->updateStatusbarForLineCol(nullptr);
@@ -1642,8 +1180,6 @@ void Editor::hideEvent(QHideEvent */*event*/)
 void Editor::resizeEvent(QResizeEvent *event)
 {
     QSynedit::QSynEdit::resizeEvent(event);
-    pMainWindow->functionTip()->setMinWidth(width()*3/4);
-    pMainWindow->functionTip()->hide();
 }
 
 void Editor::copyToClipboard()
@@ -1850,11 +1386,6 @@ void Editor::onStatusChanged(QSynedit::StatusChanges changes)
                 checkSyntaxInBack();
             reparseTodo();
         }
-//        if (pSettings->codeCompletion().clearWhenEditorHidden()
-//                && changes.testFlag(SynStatusChange::scOpenFile)) {
-//        } else{
-//            reparse();
-//        }
     }
     mLineCount = lineCount();
     if (changes.testFlag(QSynedit::StatusChange::ModifyChanged)) {
@@ -1958,16 +1489,6 @@ void Editor::onStatusChanged(QSynedit::StatusChanges changes)
             mOldHighlightedWord = mCurrentHighlightedWord;
         }
         pMainWindow->updateStatusbarForLineCol(this);
-
-        // Update the function tip
-        if (pSettings->editor().showFunctionTips()) {
-            updateFunctionTip(false);
-            mFunctionTipTimer.stop();
-            if (pSettings->editor().tipsDelay()>0)
-                mFunctionTipTimer.start(500);
-            else
-                onFunctionTipsTimer();
-        }
     }
 
     if (changes.testFlag(QSynedit::StatusChange::InsertMode) || changes.testFlag(QSynedit::StatusChange::ReadOnly))
@@ -2040,12 +1561,6 @@ void Editor::onLinesInserted(int first, int count)
     }
 }
 
-void Editor::onFunctionTipsTimer()
-{
-    mFunctionTipTimer.stop();
-    updateFunctionTip(true);
-}
-
 void Editor::onAutoBackupTimer()
 {
     if (mBackupTime>lastModifyTime())
@@ -2063,19 +1578,16 @@ void Editor::onTooltipTimer()
 
     QSynedit::BufferCoord p;
     QPoint pos = mapFromGlobal(QCursor::pos());
-    qDebug() << p.line << ' ' << p.ch;
     TipType reason = getTipType(pos,p);
 
     if (mFilename.endsWith(".pas")) {
-        QString result = IntelliSenseManager::instance().callIntelli(p, mFilename, "hover")[0];
-
+        QStringList hoverResult = IntelliSenseManager::instance().callIntelli(p, mFilename, "hover");
+        if (hoverResult.isEmpty())
+            return;
+        QString result = hoverResult.first();
         QStringList lines = result.split('\n');
-
         if (lines.size() > 1) {
             result = "<b>" + lines.first() + "</b><br>" + lines.mid(1).join("<br>");
-        }
-        if (pMainWindow->functionTip()->isVisible()) {
-            pMainWindow->functionTip()->hide();
         }
         QToolTip::showText(mapToGlobal(pos),result,this);
         return;
@@ -2098,40 +1610,19 @@ void Editor::onTooltipTimer()
             reason=TipType::None;
         }
     }
-    qDebug() << (int)reason;
-
 
     // Get subject
-    bool isIncludeLine = false;
-    bool isIncludeNextLine = false;
     QSynedit::BufferCoord pBeginPos,pEndPos;
     QString s;
-    QStringList expression;
     switch (reason) {
-    case TipType::Preprocessor:
-        // When hovering above a preprocessor line, determine if we want to show an include or a identifier hint
-        if (mParser) {
-            s = lineText(p.line);
-            isIncludeNextLine = mParser->isIncludeNextLine(s);
-            if (!isIncludeNextLine)
-                isIncludeLine = mParser->isIncludeLine(s);
-            if (!isIncludeNextLine &&!isIncludeLine)
-                s = wordAtRowCol(p);
-        }
-        break;
     case TipType::Identifier:
         if (pMainWindow->debugger()->executing() && !pMainWindow->debugger()->inferiorRunning()) {
             s = getWordAtPosition(this,p, pBeginPos,pEndPos, WordPurpose::wpEvaluation); // debugging
-        } else if (!mCompletionPopup->isVisible()
-                 && !mHeaderCompletionPopup->isVisible()) {
-            expression = getExpressionAtPosition(p);
-            s = expression.join(""); // information during coding
         }
         break;
     case TipType::Keyword:
         if (QSynedit::isAssemblyLanguage(syntaxer()->language())) {
-            if (!mCompletionPopup->isVisible()
-                 && !mHeaderCompletionPopup->isVisible()) {
+            if (!mCompletionPopup->isVisible()) {
                 s = wordAtRowCol(p);
             }
         }
@@ -2143,8 +1634,7 @@ void Editor::onTooltipTimer()
         s = pError->token;
         break;
     case TipType::Number:
-        if (!mCompletionPopup->isVisible()
-             && !mHeaderCompletionPopup->isVisible()) {
+        if (!mCompletionPopup->isVisible()) {
             QSynedit::PTokenAttribute attr;
             int start;
             if (getTokenAttriAtRowColEx(p,s,start,attr)) {
@@ -2160,6 +1650,8 @@ void Editor::onTooltipTimer()
         mCurrentWord = "";
         mCurrentTipType = TipType::None;
         return;
+    default:
+        break;
     }
 
     s = s.trimmed();
@@ -2171,28 +1663,14 @@ void Editor::onTooltipTimer()
     // Determine what to do with subject
     QString hint = "";
     switch (reason) {
-    case TipType::Preprocessor:
-        if (isIncludeNextLine || isIncludeLine) {
-            if (pSettings->editor().enableHeaderToolTips())
-                hint = getFileHint(s, isIncludeNextLine);
-        } else if (//devEditor.ParserHints and
-                 !mCompletionPopup->isVisible()
-                 && !mHeaderCompletionPopup->isVisible()) {
-            if (pSettings->editor().enableIdentifierToolTips())
-                hint = getParserHint(QStringList(),s,p.line);
-        }
-        break;
     case TipType::Identifier:
     case TipType::Selection:
-        if (!mCompletionPopup->isVisible()
-                && !mHeaderCompletionPopup->isVisible()) {
+        if (!mCompletionPopup->isVisible()) {
             if (pMainWindow->debugger()->executing()
                     && (pSettings->editor().enableDebugTooltips())) {
                 if (inTab()) {
                     showDebugHint(s,p.line);
                 }
-            } else if (pSettings->editor().enableIdentifierToolTips()) {
-                hint = getParserHint(expression, s, p.line);
             }
         }
         break;
@@ -2233,22 +1711,9 @@ void Editor::onTooltipTimer()
     default:
         break;
     }
-//        qDebug()<<"hint:"<<hint;
     if (!hint.isEmpty()) {
-        //            QApplication* app = dynamic_cast<QApplication *>(QApplication::instance());
-        //            if (app->keyboardModifiers().testFlag(Qt::ControlModifier)) {
-        if (pMainWindow->functionTip()->isVisible()) {
-            pMainWindow->functionTip()->hide();
-        }
         QToolTip::showText(mapToGlobal(pos),hint,this);
     }
-}
-
-void Editor::onEndParsing()
-{
-    mIdentCache.clear();
-    document()->invalidateAllNonTempLineWidth();
-    invalidate();
 }
 
 void Editor::resolveAutoDetectEncodingOption()
@@ -2280,8 +1745,7 @@ bool Editor::shouldOpenInReadonly()
 {
     if (mProject && mProject->findUnit(mFilename))
         return false;
-    return pSettings->editor().readOnlySytemHeader()
-                && mParser && (mParser->isSystemHeaderFile(mFilename) || mParser->isProjectHeaderFile(mFilename));
+    return pSettings->editor().readOnlySytemHeader();
 }
 
 void Editor::resetBookmarks()
@@ -2300,13 +1764,6 @@ void Editor::resetBreakpoints()
         }
     }
     invalidate();
-}
-
-bool Editor::notParsed()
-{
-    if (!mParser)
-        return true;
-    return mParser->findFileInfo(mFilename)==nullptr;
 }
 
 void Editor::insertLine()
@@ -2369,267 +1826,10 @@ void Editor::showCodeCompletion()
     if (!pSettings->codeCompletion().enabled())
         return;
 
-    if (mParser) {
-        if (mParser->isIncludeLine(lineText())) {
-            // is a #include line
-            showHeaderCompletion(false);
-        } else {
-            showCompletion("",true,CodeCompletionType::Normal);
-        }
-    } else {
+    if (mFilename.endsWith(".pas"))
+        showCompletion("",true,CodeCompletionType::Normal);
+    else
         showCompletion("",true,CodeCompletionType::KeywordsOnly);
-    }
-}
-
-QStringList Editor::getOwnerExpressionAndMemberAtPositionForCompletion(
-        const QSynedit::BufferCoord &pos,
-        QString &memberOperator,
-        QStringList &memberExpression)
-{
-    QStringList expression = getExpressionAtPosition(pos);
-    // *(Deference) and &(Address-of) has low precedence than '.'/'->',
-    //  so don't includes them in the owner expression in comletion calculation
-    while (!expression.isEmpty() && (expression.front()=='*' || expression.front()=='&'))
-        expression.pop_front();
-    return getOwnerExpressionAndMember(expression,memberOperator,memberExpression);
-}
-
-QStringList Editor::getExpressionAtPosition(
-        const QSynedit::BufferCoord &pos)
-{
-    QStringList result;
-    if (!parser())
-        return result;
-    int line = pos.line-1;
-    int ch = pos.ch-1;
-    int symbolMatchingLevel = 0;
-    LastSymbolType lastSymbolType=LastSymbolType::None;
-    QSynedit::CppSyntaxer syntaxer;
-    while (true) {
-        if (line>=lineCount() || line<0)
-            break;
-        QStringList tokens;
-        if (line==0) {
-            syntaxer.resetState();
-        } else {
-            syntaxer.setState(document()->getSyntaxState(line-1));
-        }
-        QString sLine = document()->getLine(line);
-        syntaxer.setLine(sLine,line-1);
-        while (!syntaxer.eol()) {
-            int start = syntaxer.getTokenPos();
-            QString token = syntaxer.getToken();
-            int endPos = start + token.length()-1;
-            if (start>ch) {
-                break;
-            }
-            QSynedit::PTokenAttribute attr = syntaxer.getTokenAttribute();
-            if ( (line == pos.line-1)
-                 && (start<=ch) && (ch<=endPos)) {
-                if (attr->tokenType() == QSynedit::TokenType::Comment
-                        || attr->tokenType() == QSynedit::TokenType::String) {
-                    return result;
-                }
-            }
-            if (attr->tokenType() != QSynedit::TokenType::Comment
-                    && attr->tokenType() != QSynedit::TokenType::Space){
-                tokens.append(token);
-            }
-            syntaxer.next();
-        }
-        for (int i=tokens.count()-1;i>=0;i--) {
-            QString token = tokens[i];
-            if (token=="using")
-                return result;
-            switch(lastSymbolType) {
-            case LastSymbolType::ScopeResolutionOperator: //before '::'
-                if (token==">") {
-                    lastSymbolType=LastSymbolType::MatchingAngleQuotation;
-                    symbolMatchingLevel=0;
-                } else if (isIdentStartChar(token.front())) {
-                    lastSymbolType=LastSymbolType::Identifier;
-                } else
-                    return result;
-                break;
-            case LastSymbolType::ObjectMemberOperator: //before '.'
-            case LastSymbolType::PointerMemberOperator: //before '->'
-            case LastSymbolType::PointerToMemberOfObjectOperator: //before '.*'
-            case LastSymbolType::PointerToMemberOfPointerOperator: //before '->*'
-                if (token == ")" ) {
-                    lastSymbolType=LastSymbolType::MatchingParenthesis;
-                    symbolMatchingLevel = 0;
-                } else if (token == "]") {
-                    lastSymbolType=LastSymbolType::MatchingBracket;
-                    symbolMatchingLevel = 0;
-                } else if (isIdentStartChar(token.front())) {
-                    lastSymbolType=LastSymbolType::Identifier;
-                } else
-                    return result;
-                break;
-            case LastSymbolType::AsteriskSign: // before '*':
-                if (token == '*') {                    
-                } else {
-                    QChar ch=token.front();
-                    if (isIdentChar(ch)
-                            || ch.isDigit()
-                            || ch == '.'
-                            || ch == ')' ) {
-                        result.pop_front();
-                    }
-                    return result;
-                }
-                break;
-            case LastSymbolType::AmpersandSign: // before '&':
-            {
-                QChar ch=token.front();
-                if (isIdentChar(ch)
-                        || ch.isDigit()
-                        || ch == '.'
-                        || ch == ')' ) {
-                    result.pop_front();
-                }
-                return result;
-            }
-                break;
-            case LastSymbolType::ParenthesisMatched: //before '()'
-//                if (token == ".") {
-//                    lastSymbolType=LastSymbolType::ObjectMemberOperator;
-//                } else if (token=="->") {
-//                    lastSymbolType = LastSymbolType::PointerMemberOperator;
-//                } else if (token == ".*") {
-//                    lastSymbolType = LastSymbolType::PointerToMemberOfObjectOperator;
-//                } else if (token == "->*"){
-//                    lastSymbolType = LastSymbolType::PointerToMemberOfPointerOperator;
-//                } else if (token==">") {
-//                    lastSymbolType=LastSymbolType::MatchingAngleQuotation;
-//                    symbolMatchingLevel=0;
-//                } else
-                if (token == ")" ) {
-                    lastSymbolType=LastSymbolType::MatchingParenthesis;
-                    symbolMatchingLevel = 0;
-                } else if (token == "]") {
-                    lastSymbolType=LastSymbolType::MatchingBracket;
-                    symbolMatchingLevel = 0;
-                } else if (token == "*") {
-                    lastSymbolType=LastSymbolType::AsteriskSign;
-                } else if (token == "&") {
-                    lastSymbolType=LastSymbolType::AmpersandSign;
-                } else if (isIdentStartChar(token.front())) {
-                    lastSymbolType=LastSymbolType::Identifier;
-                } else
-                    return result;
-                break;
-            case LastSymbolType::BracketMatched: //before '[]'
-                if (token == ")" ) {
-                    lastSymbolType=LastSymbolType::MatchingParenthesis;
-                    symbolMatchingLevel = 0;
-                } else if (token == "]") {
-                    lastSymbolType=LastSymbolType::MatchingBracket;
-                    symbolMatchingLevel = 0;
-                } else if (isIdentStartChar(token.front())) {
-                    lastSymbolType=LastSymbolType::Identifier;
-                } else
-                    return result;
-                break;
-            case LastSymbolType::AngleQuotationMatched: //before '<>'
-                if (isIdentStartChar(token.front())) {
-                    lastSymbolType=LastSymbolType::Identifier;
-                } else
-                    return result;
-                break;
-            case LastSymbolType::None:
-                if (token =="::") {
-                    lastSymbolType=LastSymbolType::ScopeResolutionOperator;
-                } else if (token == ".") {
-                    lastSymbolType=LastSymbolType::ObjectMemberOperator;
-                } else if (token=="->") {
-                    lastSymbolType = LastSymbolType::PointerMemberOperator;
-                } else if (token == ".*") {
-                    lastSymbolType = LastSymbolType::PointerToMemberOfObjectOperator;
-                } else if (token == "->*"){
-                    lastSymbolType = LastSymbolType::PointerToMemberOfPointerOperator;
-                } else if (token == ")" ) {
-                    lastSymbolType=LastSymbolType::MatchingParenthesis;
-                    symbolMatchingLevel = 0;
-                } else if (token == "]") {
-                    lastSymbolType=LastSymbolType::MatchingBracket;
-                    symbolMatchingLevel = 0;
-                } else if (isIdentStartChar(token.front())) {
-                    lastSymbolType=LastSymbolType::Identifier;
-                } else
-                    return result;
-                break;
-            case LastSymbolType::TildeSign:
-                if (token =="::") {
-                    lastSymbolType=LastSymbolType::ScopeResolutionOperator;
-                } else {
-                    // "~" must appear after "::"
-                    result.pop_front();
-                    return result;
-                }
-                break;;
-            case LastSymbolType::Identifier:
-                if (token =="::") {
-                    lastSymbolType=LastSymbolType::ScopeResolutionOperator;
-                } else if (token == ".") {
-                    lastSymbolType=LastSymbolType::ObjectMemberOperator;
-                } else if (token=="->") {
-                    lastSymbolType = LastSymbolType::PointerMemberOperator;
-                } else if (token == ".*") {
-                    lastSymbolType = LastSymbolType::PointerToMemberOfObjectOperator;
-                } else if (token == "->*"){
-                    lastSymbolType = LastSymbolType::PointerToMemberOfPointerOperator;
-                } else if (token == "~") {
-                    lastSymbolType=LastSymbolType::TildeSign;
-                } else if (token == "*") {
-                    lastSymbolType=LastSymbolType::AsteriskSign;
-                } else if (token == "&") {
-                    lastSymbolType=LastSymbolType::AmpersandSign;
-                } else
-                    return result; // stop matching;
-                break;
-            case LastSymbolType::MatchingParenthesis:
-                if (token=="(") {
-                    if (symbolMatchingLevel==0) {
-                        lastSymbolType=LastSymbolType::ParenthesisMatched;
-                    } else {
-                        symbolMatchingLevel--;
-                    }
-                } else if (token==")") {
-                    symbolMatchingLevel++;
-                }
-                break;
-            case LastSymbolType::MatchingBracket:
-                if (token=="[") {
-                    if (symbolMatchingLevel==0) {
-                        lastSymbolType=LastSymbolType::BracketMatched;
-                    } else {
-                        symbolMatchingLevel--;
-                    }
-                } else if (token=="]") {
-                    symbolMatchingLevel++;
-                }
-                break;
-            case LastSymbolType::MatchingAngleQuotation:
-                if (token=="<") {
-                    if (symbolMatchingLevel==0) {
-                        lastSymbolType=LastSymbolType::AngleQuotationMatched;
-                    } else {
-                        symbolMatchingLevel--;
-                    }
-                } else if (token==">") {
-                    symbolMatchingLevel++;
-                }
-                break;
-            }
-            result.push_front(token);
-        }
-
-        line--;
-        if (line>=0)
-            ch = document()->getLine(line).length()+1;
-    }
-    return result;
 }
 
 QString Editor::getWordForCompletionSearch(const QSynedit::BufferCoord &pos,bool permitTilde)
@@ -2690,8 +1890,6 @@ bool Editor::handleSymbolCompletion(QChar key)
                 return false;
             if (syntaxer()->isStringNotFinished(syntaxState.state)
                     && (key!='\'') && (key!='\"') && (key!='(') && (key!=')'))
-                return false;
-            if (( key=='<' || key =='>') && (mParser && !mParser->isIncludeLine(lineText())))
                 return false;
             if ((key == '\'') && (attr->name() == "SYNS_AttrNumber"))
                 return false;
@@ -3136,143 +2334,21 @@ bool Editor::handleCodeCompletion(QChar key)
 {
     if (!mCompletionPopup->isEnabled())
         return false;
-    if (mParser) {
-        switch(key.unicode()) {
-        case '.':
-            processCommand(QSynedit::EditCommand::Char, key);
-            showCompletion("",false,CodeCompletionType::Normal);
-            return true;
-        case '>':
-            processCommand(QSynedit::EditCommand::Char, key);
-            if ((caretX() > 2) && (lineText().length() >= 2) &&
-                    (lineText()[caretX() - 3] == '-'))
-                showCompletion("",false,CodeCompletionType::Normal);
-            return true;
-        case ':':
-            processCommand(QSynedit::EditCommand::Char,':',nullptr);
-            //setSelText(key);
-            if ((caretX() > 2) && (lineText().length() >= 2) &&
-                    (lineText()[caretX() - 3] == ':'))
-                showCompletion("",false,CodeCompletionType::Normal);
-            return true;
-        case '/':
-        case '\\':
-            processCommand(QSynedit::EditCommand::Char, key);
-            if (mParser->isIncludeLine(lineText())) {
-                showHeaderCompletion(false);
-            }
-            return true;
-        default:
-            return false;
-        }
+    if (mFilename.endsWith(".pas") && key == '.') {
+        processCommand(QSynedit::EditCommand::Char, key);
+        showCompletion("",false,CodeCompletionType::Normal);
+        return true;
     }
     return false;
 }
 
-void Editor::initParser()
-{
-    if (pSettings->codeCompletion().enabled()
-        && (isCFile(mFilename) || isHFile(mFilename))) {
-        if (pSettings->codeCompletion().shareParser()) {
-            mParser = sharedParser(calcParserLanguage());
-        } else {
-            mParser = std::make_shared<CppParser>();
-            mParser->setLanguage(calcParserLanguage());
-            mParser->setOnGetFileStream(
-                        std::bind(
-                            &EditorList::getContentFromOpenedEditor,pMainWindow->editorList(),
-                            std::placeholders::_1, std::placeholders::_2));
-            resetCppParser(mParser);
-            mParser->setEnabled(
-                        pSettings->codeCompletion().enabled() &&
-                        (syntaxer()->language() == QSynedit::ProgrammingLanguage::CPP));
-        }
-    } else {
-        mParser = nullptr;
-    }
-}
-
-ParserLanguage Editor::calcParserLanguage()
-{
-#ifdef ENABLE_SDCC
-    Settings::PCompilerSet pSet;
-    if (inProject()) {
-        pSet = pSettings->compilerSets().getSet(mProject->options().compilerSet);
-    } else if (!inProject()) {
-        pSet = pSettings->compilerSets().defaultSet();
-    }
-    if (pSet && pSet->compilerType()==CompilerType::SDCC)
-        return ParserLanguage::SDCC;
-#endif
-    return mUseCppSyntax?ParserLanguage::CPlusPlus:ParserLanguage::C;
-}
-
 Editor::QuoteStatus Editor::getQuoteStatus()
 {
-    QuoteStatus Result = QuoteStatus::NotQuote;
-    if (syntaxer()->language()==QSynedit::ProgrammingLanguage::CPP) {
-        QString s = lineText().mid(0,caretX()-1);
-        QSynedit::SyntaxState state = calcSyntaxStateAtLine(caretY()-1, s);
-        std::shared_ptr<QSynedit::CppSyntaxer> cppSyntaxer = std::dynamic_pointer_cast<QSynedit::CppSyntaxer>(syntaxer());
-        if (syntaxer()->isStringNotFinished(state.state)) {
-            if (cppSyntaxer->isStringToNextLine(state.state))
-                return QuoteStatus::DoubleQuoteEscape;
-            else
-                return QuoteStatus::DoubleQuote;
-        }
-        if (cppSyntaxer->isCharNotFinished(state.state)) {
-            if (cppSyntaxer->isCharEscaping(state.state))
-                return QuoteStatus::SingleQuoteEscape;
-            else
-                return QuoteStatus::SingleQuote;
-        }
-        if (cppSyntaxer->isRawStringNoEscape(state.state))
-            return QuoteStatus::RawStringNoEscape;
-        if (cppSyntaxer->isRawStringStart(state.state))
-            return QuoteStatus::RawString;
-        if (cppSyntaxer->isRawStringEnd(state.state))
-            return QuoteStatus::RawStringEnd;
-        return QuoteStatus::NotQuote;
-    } else {
-        return QuoteStatus::NotQuote;
-    }
-    return Result;
+    return QuoteStatus::NotQuote;
 }
 
-void Editor::reparse(bool resetParser)
+void Editor::reparse(bool /*resetParser*/)
 {
-    if (!mInited)
-        return;
-    if (!inTab())
-        return;
-    if (!pSettings->codeCompletion().enabled())
-        return;
-    if (syntaxer()->language() != QSynedit::ProgrammingLanguage::CPP
-             && syntaxer()->language() != QSynedit::ProgrammingLanguage::GLSL)
-        return;
-    if (!mParser)
-        return;
-    if (!mParser->enabled())
-        return;
-    //qDebug()<<"reparse "<<mFilename;
-    //mParser->setEnabled(pSettings->codeCompletion().enabled());
-    if (!inProject()) {
-        ParserLanguage language = calcParserLanguage();
-        if (pSettings->codeCompletion().shareParser()) {
-            if (language!=mParser->language()) {
-                mParser->invalidateFile(mFilename);
-                mParser=sharedParser(language);
-            }
-        } else {
-            if (language!=mParser->language()) {
-                mParser->setLanguage(language);
-                resetCppParser(mParser);
-            } else if (resetParser) {
-                resetCppParser(mParser);
-            }
-        }
-    }
-    parseFile(mParser,mFilename, inProject());
 }
 
 void Editor::reparseTodo()
@@ -3493,140 +2569,63 @@ void Editor::exportAsHTML(const QString &htmlFilename)
 
 void Editor::showCompletion(const QString& preWord,bool autoComplete, CodeCompletionType type)
 {
-    if (pMainWindow->functionTip()->isVisible()) {
-        pMainWindow->functionTip()->hide();
-    }
     if (!pSettings->codeCompletion().enabled())
         return;
-    if (type==CodeCompletionType::KeywordsOnly) {
-    } else {
-        if (!mParser || !mParser->enabled())
-            return;
-    }
 
     if (mCompletionPopup->isVisible()) // already in search, don't do it again
         return;
 
-    QString word="";
+    QString word;
+    QSet<QString> keywords;
 
-    QString s;
-    QSynedit::PTokenAttribute attr;
-    QSynedit::BufferCoord pBeginPos, pEndPos;
-    if (getTokenAttriAtRowCol(
-                QSynedit::BufferCoord{caretX() - 1,
-                caretY()}, s, attr)) {
-        if (attr->tokenType() == QSynedit::TokenType::Preprocessor) {//Preprocessor
-            word = getWordAtPosition(this,caretXY(),pBeginPos,pEndPos, WordPurpose::wpDirective);
-            if (!word.startsWith('#')) {
-                word = "";
+    if (type == CodeCompletionType::KeywordsOnly) {
+        QSynedit::PTokenAttribute attr;
+        QSynedit::BufferCoord pBeginPos, pEndPos;
+        if (getTokenAttriAtRowCol(
+                    QSynedit::BufferCoord{caretX() - 1,
+                    caretY()}, word, attr)) {
+            if (attr->tokenType() == QSynedit::TokenType::Comment) {
+                return;
             }
-        } else if (attr->tokenType() == QSynedit::TokenType::Comment) { //Comment, javadoc tag
-            word = getWordAtPosition(this,caretXY(),pBeginPos,pEndPos, WordPurpose::wpJavadoc);
-            if (!word.startsWith('@')) {
-                    return;
+            if ((attr->tokenType() == QSynedit::TokenType::String)
+                    && (attr->tokenType() != QSynedit::TokenType::Character)) {
+                return;
             }
-        } else if (
-                   (attr->tokenType() == QSynedit::TokenType::String) &&
-                   (attr->tokenType() != QSynedit::TokenType::Character)) {
-            return;
-        } else if (type==CodeCompletionType::KeywordsOnly ) {
             if (syntaxer()->language()==QSynedit::ProgrammingLanguage::ATTAssembly)
                 word = getWordAtPosition(this,caretXY(),pBeginPos,pEndPos, WordPurpose::wpATTASMKeywords);
             else
                 word = getWordAtPosition(this,caretXY(),pBeginPos,pEndPos, WordPurpose::wpKeywords);
-        } else if (
-                   (attr->tokenType() != QSynedit::TokenType::Operator) &&
-                   (attr->tokenType() != QSynedit::TokenType::Space) &&
-                   (attr->tokenType() != QSynedit::TokenType::Keyword) &&
-                   (attr->tokenType() != QSynedit::TokenType::Identifier)
-                   ) {
-            return;
         }
-    }
-    QStringList completions;
-    if (mFilename.endsWith(".pas")) {
-        if (word.endsWith(".")) {
-            //pMainWindow->logToolsOutput(word + "; oo ee oo ");
-            qDebug() << "oo ee oo";
-            completions << IntelliSenseManager::instance().callIntelli(QSynedit::BufferCoord{caretX(), caretY()}, mFilename, "completion");
-        } else {
-            return;
-        }
-    }
-
-    // Scan the current function body
-    QSet<QString> keywords;
-
-    if (syntaxer()->language() != QSynedit::ProgrammingLanguage::CPP ) {
         if (syntaxer()->language()==QSynedit::ProgrammingLanguage::ATTAssembly) {
             if (word.startsWith("."))
                 keywords = QSynedit::ASMSyntaxer::ATTDirectives;
             else if (word.startsWith("%"))
                 keywords = QSynedit::ASMSyntaxer::ATTRegisters;
-            else {
+            else
                 keywords = QSynedit::ASMSyntaxer::InstructionNames;
-            }
         } else {
-            int pos = word.lastIndexOf(".");
-            if (pos>=0) {
-                QString scopeWord=word.left(pos);
-                word = word.mid(pos+1);
-                QMap<QString, QSet<QString> > scopedKeywords = syntaxer()->scopedKeywords();
-                keywords = scopedKeywords.value(scopeWord, QSet<QString>());
-            } else
-                keywords = syntaxer()->keywords();
+            keywords = syntaxer()->keywords();
         }
+        if (keywords.isEmpty())
+            return;
     } else {
-        switch(calcParserLanguage()) {
-        case ParserLanguage::CPlusPlus:
-            for(auto it = CppKeywords.begin();it!=CppKeywords.end();++it) {
-                keywords.insert(it.key());
-            }
-            break;
-        case ParserLanguage::C:
-            keywords = CKeywords;
-            break;
-#ifdef ENABLE_SDCC
-        case ParserLanguage::SDCC:
-            keywords = CKeywords;
-            for(auto it = SDCCKeywords.begin();it!=SDCCKeywords.end();++it) {
-                keywords.insert(it.key());
-            }
-            break;
-#endif
+        if (!mFilename.endsWith(".pas"))
+            return;
+        QStringList completions = IntelliSenseManager::instance().callIntelli(
+                    QSynedit::BufferCoord{caretX(), caretY()}, mFilename, "completion");
+        if (completions.isEmpty())
+            return;
+        foreach (const QString& completion, completions) {
+            keywords.insert(completion);
         }
-        if (pSettings->editor().enableCustomCTypeKeywords()) {
-            foreach (const QString& keyword, pSettings->editor().customCTypeKeywords()) {
-                keywords.insert(keyword);
-            }
-        }
+        word = getWordForCompletionSearch(caretXY(), false);
     }
 
-    if (completions.size()) {
-        for (auto& s: completions) {
-            keywords.insert(s);
-        }
+    mCompletionPopup->setShowCodeSnippets(type == CodeCompletionType::Normal
+                                          && pSettings->codeCompletion().showCodeIns());
+    if (type == CodeCompletionType::Normal && pSettings->codeCompletion().showCodeIns()) {
+        mCompletionPopup->setCodeSnippets(pMainWindow->codeSnippetManager()->snippets());
     }
-
-    // keywords.insert("kasane");
-    // keywords.insert("teto");
-
-    if (type == CodeCompletionType::KeywordsOnly && keywords.isEmpty())
-        return;
-
-    mCompletionPopup->setRecordUsage(pSettings->codeCompletion().recordUsage());
-    mCompletionPopup->setSortByScope(pSettings->codeCompletion().sortByScope());
-    mCompletionPopup->setShowKeywords(pSettings->codeCompletion().showKeywords());
-    if (type!=CodeCompletionType::Normal) {
-        mCompletionPopup->setShowCodeSnippets(false);
-    } else {
-        mCompletionPopup->setShowCodeSnippets(pSettings->codeCompletion().showCodeIns());
-        if (pSettings->codeCompletion().showCodeIns()) {
-            mCompletionPopup->setCodeSnippets(pMainWindow->codeSnippetManager()->snippets());
-        }
-    }
-    mCompletionPopup->setHideSymbolsStartWithUnderline(pSettings->codeCompletion().hideSymbolsStartsWithUnderLine());
-    mCompletionPopup->setHideSymbolsStartWithTwoUnderline(pSettings->codeCompletion().hideSymbolsStartsWithTwoUnderLine());
     mCompletionPopup->setIgnoreCase(pSettings->codeCompletion().ignoreCase());
     QSize popSize = calcCompletionPopupSize();
     mCompletionPopup->resize(popSize);
@@ -3649,340 +2648,42 @@ void Editor::showCompletion(const QString& preWord,bool autoComplete, CodeComple
     mCompletionPopup->setFont(font());
     mCompletionPopup->setLineHeightFactor(pSettings->editor().lineSpacing());
     // Redirect key presses to completion box if applicable
-    //todo:
     mCompletionPopup->setKeypressedCallback([this](QKeyEvent *event)->bool{
         return onCompletionKeyPressed(event);
     });
-    mCompletionPopup->setParser(mParser);
-    if (mParser) {
-        mCompletionPopup->setCurrentScope(
-                    mParser->findScopeStatement(mFilename, caretY())
-                    );
-    }
-    pMainWindow->functionTip()->hide();
+    mCompletionPopup->prepareSearch(preWord, keywords);
     mCompletionPopup->show();
-    if (word.isEmpty()) {
-        //word=getWordAtPosition(this,caretXY(),pBeginPos,pEndPos, WordPurpose::wpCompletion);
-        QString memberOperator;
-        QStringList memberExpression;
-        QSynedit::BufferCoord pos = caretXY();
-        pos.ch--;
-        QStringList ownerExpression = getOwnerExpressionAndMemberAtPositionForCompletion(
-                    pos,
-                    memberOperator,
-                    memberExpression);
-        word = memberExpression.join("");
-        mCompletionPopup->prepareSearch(
-                    preWord,
-                    ownerExpression,
-                    memberOperator,
-                    memberExpression,
-                    mFilename,
-                    caretY(),
-                    type,
-                    keywords);
-    } else {
-        QStringList memberExpression;
-        memberExpression.append(word);
-        mCompletionPopup->prepareSearch(preWord,
-                                        QStringList(),
-                                        "",
-                                        memberExpression, mFilename, caretY(),type,keywords);
-    }
 
-    // Filter the whole statement list
+    // Filter the list
     if (mCompletionPopup->search(word, autoComplete)) { //only one suggestion and it's not input while typing
-        completionInsert(pSettings->codeCompletion().appendFunc());
+        completionInsert();
     }
 }
 
-void Editor::showHeaderCompletion(bool autoComplete, bool forceShow)
+void Editor::completionInsert(bool /*appendFunc*/)
 {
-    if (!pSettings->codeCompletion().enabled())
+    PCodeCompletionItem item = mCompletionPopup->selectedItem();
+    if (!item)
         return;
-//    if not devCodeCompletion.Enabled then
-//      Exit;
-
-    if (!forceShow && mHeaderCompletionPopup->isVisible()) // already in search, don't do it again
-        return;
-
-    QSynedit::BufferCoord  HighlightPos = QSynedit::BufferCoord{caretX()-1, caretY()};
-    // Check if that line is highlighted as  comment
-    QSynedit::PTokenAttribute attr;
-    QString token;
-    QSynedit::SyntaxState syntaxState;
-    if (getTokenAttriAtRowCol(HighlightPos, token, attr, syntaxState)) {
-        if (attr && attr->tokenType()==QSynedit::TokenType::Comment)
-            return;
-    }
-
-    // Position it at the top of the next line
-    QPoint p = displayCoordToPixels(displayXY());
-    p.setY(p.y() + textHeight() + 2);
-    mHeaderCompletionPopup->move(mapToGlobal(p));
-
-    mHeaderCompletionPopup->setIgnoreCase(pSettings->codeCompletion().ignoreCase());
-
-    QSize popSize = calcCompletionPopupSize();
-    mHeaderCompletionPopup->resize(popSize);
-    //Set Font size;
-    mHeaderCompletionPopup->setFont(font());
-    mHeaderCompletionPopup->setLineHeightFactor(pSettings->editor().lineSpacing());
-
-    // Redirect key presses to completion box if applicable
-    mHeaderCompletionPopup->setKeypressedCallback([this](QKeyEvent* event)->bool{
-        return onHeaderCompletionKeyPressed(event);
-    });
-    mHeaderCompletionPopup->setParser(mParser);
-
-    QSynedit::BufferCoord pBeginPos,pEndPos;
-    QString word = getWordAtPosition(this,caretXY(),pBeginPos,pEndPos,
-                                     WordPurpose::wpHeaderCompletionStart);
-
-    if (word.isEmpty())
-        return;
-
-    if (!word.startsWith('"') && !word.startsWith('<'))
-        return;
-
-    if (word.lastIndexOf('"')>0 || word.lastIndexOf('>')>0)
-        return;
-
-    pMainWindow->functionTip()->hide();
-    mHeaderCompletionPopup->show();
-    mHeaderCompletionPopup->setSearchLocal(word.startsWith('"'));
-    word.remove(0,1);
-
-    mHeaderCompletionPopup->prepareSearch(word, mFilename);
-
-    // Filter the whole statement list
-    if (mHeaderCompletionPopup->search(word, autoComplete)) //only one suggestion and it's not input while typing
-        headerCompletionInsert(); // if only have one suggestion, just use it
-}
-
-void Editor::initAutoBackup()
-{
-    if (!inTab())
-        return;
-    cleanAutoBackup();
-    if (!pSettings->editor().enableEditTempBackup())
-        return;
-    if (readOnly())
-        return;
-    QFileInfo fileInfo(mFilename);
-    if (fileInfo.isAbsolute()) {
-        mBackupFile=new QFile(extractFileDir(mFilename)
-                              +QDir::separator()
-                              +extractFileName(mFilename)+QString(".%1.editbackup").arg(QDateTime::currentSecsSinceEpoch()));
-        if (mBackupFile->open(QFile::Truncate|QFile::WriteOnly)) {
-            saveAutoBackup();
-        } else {
-            cleanAutoBackup();
-        }
-    } else {
-        mBackupFile=new QFile(
-                    includeTrailingPathDelimiter(QDir::currentPath())
-                    +mFilename
-                    +QString(".%1.editbackup").arg(QDateTime::currentSecsSinceEpoch()));
-        if (!mBackupFile->open(QFile::Truncate|QFile::WriteOnly)) {
-            mBackupFile->setParent(nullptr);
-            delete mBackupFile;
-            mBackupFile=nullptr;
-        }
-    }
-    if (mBackupFile) {
-        mAutoBackupTimer.start();
-    }
-}
-
-void Editor::saveAutoBackup()
-{
-    if (mBackupFile) {
-        mBackupFile->reset();
-        mBackupTime=QDateTime::currentDateTime();
-        mBackupFile->write(text().toUtf8());
-        mBackupFile->flush();
-        //qDebug()<<mBackupTime<<mBackupFile->size()<<mBackupFile->fileName();
-    }
-}
-
-void Editor::cleanAutoBackup()
-{
-    mAutoBackupTimer.stop();
-    if (mBackupFile) {
-        mBackupFile->close();
-        mBackupFile->remove();
-        delete mBackupFile;
-        mBackupFile=nullptr;
-    }
-}
-
-bool Editor::testInFunc(const QSynedit::BufferCoord& pos)
-{
-    int y=pos.line-1;
-    int x=pos.ch;
-    if (syntaxer()->language()!=QSynedit::ProgrammingLanguage::CPP)
-        return false;
-    if (y==0)
-        syntaxer()->resetState();
-    else
-        syntaxer()->setState(document()->getSyntaxState(y-1));
-    syntaxer()->setLine(document()->getLine(y),y);
-    QSynedit::SyntaxState state = syntaxer()->getState();
-    while(!syntaxer()->eol()) {
-        int start = syntaxer()->getTokenPos();
-        QString token = syntaxer()->getToken();
-        int end = start + token.length();
-        if (end>=x)
-            break;
-        state = syntaxer()->getState();
-        syntaxer()->next();
-    }
-//    qDebug()<<state.parenthesisLevel;
-    return state.parenthesisLevel>0;
-
-
-}
-
-void Editor::completionInsert(bool appendFunc)
-{
-    PStatement statement = mCompletionPopup->selectedStatement();
-    if (!statement)
-        return;
-
-    if (pSettings->codeCompletion().recordUsage()
-            && statement->kind != StatementKind::UserCodeSnippet) {
-        statement->usageCount+=1;
-        pMainWindow->symbolUsageManager()->updateUsage(statement->fullName,
-                                                         statement->usageCount);
-    }
-
-    QString funcAddOn = "";
-
-// delete the part of the word that's already been typed ...
-    QSynedit::BufferCoord p = wordEnd();
-    QSynedit::BufferCoord pStart = wordStart();
-    if (syntaxer()->language()==QSynedit::ProgrammingLanguage::ATTAssembly) {
-        if (statement->command.startsWith(".")
-                || statement->command.startsWith("%"))
-            pStart.ch--;
-    }
-    setCaretAndSelection(pStart,pStart,p);
-
-    // if we are inserting a function,
-    if (appendFunc) {
-        if (statement->kind == StatementKind::Alias) {
-            PStatement newStatement = mParser->findAliasedStatement(statement);
-            while (newStatement && newStatement->kind==StatementKind::Alias) {
-                newStatement = mParser->findAliasedStatement(newStatement);
-            }
-            if (newStatement)
-                statement = newStatement;
-        }
-        if ( (statement->kind == StatementKind::Function
-               && !IOManipulators.contains(statement->fullName))
-                || statement->kind == StatementKind::Constructor
-                || statement->kind == StatementKind::Destructor
-                ||
-                (statement->kind == StatementKind::Preprocessor
-                  && !statement->args.isEmpty())) {
-            QChar nextCh = nextNonSpaceChar(caretY()-1,p.ch-1);
-            if (nextCh=='(') {
-                funcAddOn = "";
-            } else if (isIdentChar(nextCh) || nextCh == '"'
-                       || nextCh == '\'') {
-                funcAddOn = '(';
-            } else {
-                funcAddOn = "()";
-            }
-        }
-    }
-
-    // ... by replacing the selection
-    if (statement->kind == StatementKind::UserCodeSnippet) { // it's a user code template
-        // insertUserCodeIn(Statement->value);
-        //first move caret to the begin of the word to be replaced
-        insertCodeSnippet(statement->value);
-    } else {
-        if (
-                (statement->kind == StatementKind::Keyword
-                 || statement->kind == StatementKind::Preprocessor)
-                && (statement->command.startsWith('#')
-                    || statement->command.startsWith('@'))
-                ) {
-
-            setSelText(statement->command.mid(1));
-        } else
-            setSelText(statement->command + funcAddOn);
-
-//        if (!funcAddOn.isEmpty())
-//            mLastIdCharPressed = 0;
-
-        // Move caret inside the ()'s, only when the user has something to do there...
-        if (!funcAddOn.isEmpty()
-                && (statement->args != "()")
-                && (statement->args != "(void)")) {
-            setCaretX(caretX() - funcAddOn.length()+1);
-
-        } else {
-            setCaretX(caretX());
-        }
-    }
-    mCompletionPopup->hide();
-}
-
-void Editor::headerCompletionInsert()
-{
-    QString headerName = mHeaderCompletionPopup->selectedFilename(true);
-    if (headerName.isEmpty()) {
-        mHeaderCompletionPopup->hide();
-        return;
-    }
 
     // delete the part of the word that's already been typed ...
-    QSynedit::BufferCoord p = caretXY();
-    int posBegin = p.ch-1;
-    int posEnd = p.ch-1;
-    QString sLine = lineText();
-    while ((posBegin>0) &&
-           (isIdentChar(sLine[posBegin-1]) || (sLine[posBegin-1]=='.') || (sLine[posBegin-1]=='+')))
-        posBegin--;
+    QSynedit::BufferCoord p = wordEnd();
+    QSynedit::BufferCoord pStart = wordStart();
+    setCaretAndSelection(pStart,pStart,p);
 
-    while ((posEnd < sLine.length())
-           && (isIdentChar(sLine[posEnd]) || (sLine[posEnd]=='.') || (sLine[posBegin-1]=='+')))
-        posEnd++;
-    p.ch = posBegin+1;
-    setBlockBegin(p);
-    p.ch = posEnd+1;
-    setBlockEnd(p);
+    if (item->isSnippet)
+        insertCodeSnippet(item->insertText);
+    else
+        setSelText(item->text);
 
-    setSelText(headerName);
-
-    setCaretX(caretX());
-
-    if (headerName.endsWith("/")) {
-        showHeaderCompletion(false,true);
-    } else {
-        mHeaderCompletionPopup->hide();
-    }
+    mCompletionPopup->hide();
 }
 
 bool Editor::onCompletionKeyPressed(QKeyEvent *event)
 {
-    bool processed = false;
     if (!mCompletionPopup->isEnabled())
         return false;
-    QString oldPhrase = mCompletionPopup->memberPhrase();
-    WordPurpose purpose = WordPurpose::wpCompletion;
-    if (syntaxer()->language()==QSynedit::ProgrammingLanguage::ATTAssembly) {
-        purpose = WordPurpose::wpATTASMKeywords;
-    } else if (oldPhrase.startsWith('#')) {
-        purpose = WordPurpose::wpDirective;
-    } else if (oldPhrase.startsWith('@')) {
-        purpose = WordPurpose::wpJavadoc;
-    }
     QString phrase;
-    QSynedit::BufferCoord pBeginPos,pEndPos;
     switch (event->key()) {
     case Qt::Key_Shift:
     case Qt::Key_Control:
@@ -3994,12 +2695,7 @@ bool Editor::onCompletionKeyPressed(QKeyEvent *event)
         processCommand(
                     QSynedit::EditCommand::DeleteLastChar,
                     QChar(), nullptr); // Simulate backspace in editor
-        if (purpose == WordPurpose::wpCompletion) {
-            phrase = getWordForCompletionSearch(caretXY(), mCompletionPopup->memberOperator()=="::");
-        } else
-            phrase = getWordAtPosition(this,caretXY(),
-                                            pBeginPos,pEndPos,
-                                            purpose);
+        phrase = getWordForCompletionSearch(caretXY(), false);
         if (phrase.isEmpty()) {
             mCompletionPopup->hide();
         } else {
@@ -4012,7 +2708,7 @@ bool Editor::onCompletionKeyPressed(QKeyEvent *event)
     case Qt::Key_Return:
     case Qt::Key_Enter:
     case Qt::Key_Tab:
-        completionInsert(pSettings->codeCompletion().appendFunc());
+        completionInsert();
         return true;
     default:
         if (event->text().isEmpty()) {
@@ -4025,12 +2721,7 @@ bool Editor::onCompletionKeyPressed(QKeyEvent *event)
     QChar ch = event->text().front();
     if (isIdentChar(ch)) {
         processCommand(QSynedit::EditCommand::Char, ch);
-        if (purpose == WordPurpose::wpCompletion) {
-            phrase = getWordForCompletionSearch(caretXY(),mCompletionPopup->memberOperator()=="::");
-        } else
-            phrase = getWordAtPosition(this,caretXY(),
-                                            pBeginPos,pEndPos,
-                                            purpose);
+        phrase = getWordForCompletionSearch(caretXY(), false);
         mCompletionPopup->search(phrase, false);
         return true;
     } else {
@@ -4039,76 +2730,20 @@ bool Editor::onCompletionKeyPressed(QKeyEvent *event)
         keyPressEvent(event);
         return true;
     }
-    return processed;
-}
-
-bool Editor::onHeaderCompletionKeyPressed(QKeyEvent *event)
-{
-    bool processed = false;
-    if (!mHeaderCompletionPopup->isEnabled())
-        return false;
-    QString phrase;
-    QSynedit::BufferCoord pBeginPos,pEndPos;
-    switch (event->key()) {
-    case Qt::Key_Backspace:
-        processCommand(
-                    QSynedit::EditCommand::DeleteLastChar,
-                    QChar(), nullptr); // Simulate backspace in editor
-        phrase = getWordAtPosition(this,caretXY(),
-                                   pBeginPos,pEndPos,
-                                   WordPurpose::wpHeaderCompletion);
-        mHeaderCompletionPopup->search(phrase, false);
-        return true;
-    case Qt::Key_Escape:
-        mHeaderCompletionPopup->hide();
-        return true;
-    case Qt::Key_Return:
-    case Qt::Key_Enter:
-    case Qt::Key_Tab:
-        headerCompletionInsert();
-        //mHeaderCompletionPopup->hide();
-        return true;
-    case Qt::Key_Shift:
-        return false;
-    default:
-        if (event->text().isEmpty()) {
-            //stop completion
-            mHeaderCompletionPopup->hide();
-            keyPressEvent(event);
-            return true;
-        }
-    }
-    QChar ch = event->text().front();
-
-    if (isIdentChar(ch) || ch == '.'
-            || ch =='_' || ch=='+') {
-        processCommand(QSynedit::EditCommand::Char, ch);
-        phrase = getWordAtPosition(this,caretXY(),
-                                            pBeginPos,pEndPos,
-                                            WordPurpose::wpHeaderCompletion);
-        mHeaderCompletionPopup->search(phrase, false);
-        return true;
-    } else {
-        //stop completion
-        mHeaderCompletionPopup->hide();
-        keyPressEvent(event);
-        return true;
-    }
-    return processed;
+    return false;
 }
 
 bool Editor::onCompletionInputMethod(QInputMethodEvent *event)
 {
-    bool processed = false;
     if (!mCompletionPopup->isVisible())
-        return processed;
+        return false;
     QString s=event->commitString();
-    if (mParser && !s.isEmpty()) {
-        QString phrase = getWordForCompletionSearch(caretXY(),mCompletionPopup->memberOperator()=="::");
+    if (!s.isEmpty()) {
+        QString phrase = getWordForCompletionSearch(caretXY(), false);
         mCompletionPopup->search(phrase, false);
         return true;
     }
-    return processed;
+    return false;
 }
 
 Editor::TipType Editor::getTipType(QPoint point, QSynedit::BufferCoord& pos)
@@ -4134,8 +2769,6 @@ Editor::TipType Editor::getTipType(QPoint point, QSynedit::BufferCoord& pos)
                         return TipType::Selection;
                 } else if (attr->tokenType() == QSynedit::TokenType::Identifier) {
                     return TipType::Identifier;
-                } else if (mParser && mParser->isIncludeLine(lineText(pos.line))) {
-                    return TipType::Preprocessor;
                 } else if (attr->tokenType() == QSynedit::TokenType::Number) {
                     return TipType::Number;
                 } else if (attr->tokenType() == QSynedit::TokenType::Keyword) {
@@ -4155,64 +2788,11 @@ void Editor::cancelHint()
     mCurrentTipType=TipType::None;
 }
 
-QString Editor::getFileHint(const QString &s, bool fromNext)
-{
-    QString fileName = mParser->getHeaderFileName(mFilename, s, fromNext);
-    if (fileExists(fileName)) {
-        return fileName + " - " + tr("Ctrl+click for more info");
-    }
-    return "";
-}
-
-QString Editor::getParserHint(const QStringList& expression,const QString &/*s*/, int line)
-{
-    if (filename().endsWith(".pas")) {
-        return "<b>PascalABC.NET</b><br>PascalABC.NET - современный высокоуровневый язык программирования, основанный на C#.";
-    }
-    if (!mParser)
-        return "";
-    // This piece of code changes the parser database, possibly making hints and code completion invalid...
-    QString result;
-    // Exit early, don't bother creating a stream (which is slow)
-    PStatement statement = mParser->findStatementOf(
-                mFilename,expression,
-                line);
-    if (!statement)
-        return result;
-    if (statement->kind == StatementKind::Function
-            || statement->kind == StatementKind::Constructor
-            || statement->kind == StatementKind::Destructor) {
-          result = getHintForFunction(statement,mFilename,line);
-    } else if (statement->line>0) {
-        QFileInfo fileInfo(statement->fileName);
-        result = mParser->prettyPrintStatement(statement,mFilename, line) + " - "
-                + QString("%1(%2) ").arg(fileInfo.fileName()).arg(statement->line)
-                + tr("Ctrl+click for more info");
-    } else {  // hard defines
-        result = mParser->prettyPrintStatement(statement, mFilename);
-    }
-    result = "<b>Kasane Teto</b><br>Kasane Teto is a virtual singer software (known as a voicebank) created on the Japanese textboard 2channel for April Fools' Day, 2008.";
-    return result;
-}
-
 void Editor::showDebugHint(const QString &s, int line)
 {
-    if (!mParser)
-        return;
-    PStatement statement = mParser->findStatementOf(mFilename,s,line);
-    if (statement) {
-        if (statement->kind != StatementKind::Variable
-                && statement->kind != StatementKind::GlobalVariable
-                && statement->kind != StatementKind::LocalVariable
-                && statement->kind != StatementKind::Parameter) {
-            return;
-        }
-    }
+    Q_UNUSED(line)
     if (pMainWindow->debugger()->commandRunning())
         return;
-    if (pMainWindow->functionTip()->isVisible()) {
-        pMainWindow->functionTip()->hide();
-    }
     connect(pMainWindow->debugger(), &Debugger::evalValueReady,
                this, &Editor::onTipEvalValueReady);
     mCurrentDebugTipWord = s;
@@ -4226,269 +2806,6 @@ QString Editor::getErrorHint(const PSyntaxIssue& issue)
     } else {
         return "";
     }
-}
-
-QString Editor::getHintForFunction(const PStatement &statement, const QString& filename, int line)
-{
-    QFileInfo fileInfo(statement->fileName);
-    QString result;
-    result = mParser->prettyPrintStatement(statement,filename,line) + " - "
-            + QString("%1(%2) ").arg(fileInfo.fileName()).arg(statement->line)
-            + tr("Ctrl+click for more info");
-//    const StatementMap& children = mParser->statementList().childrenStatements(scopeStatement);
-//    foreach (const PStatement& childStatement, children){
-//        if (statement->command == childStatement->command
-//                && statement->kind == childStatement->kind) {
-//            if ((line < childStatement->line) &&
-//                    childStatement->fileName == filename)
-//                continue;
-//            if (!result.isEmpty())
-//                result += "\n";
-//            QFileInfo fileInfo(childStatement->fileName);
-//            result = mParser->prettyPrintStatement(childStatement,filename,line) + " - "
-//                    + QString("%1(%2) ").arg(fileInfo.fileName()).arg(childStatement->line)
-//                    + tr("Ctrl+click for more info");
-//        }
-//    }
-    return result;
-}
-
-void Editor::updateFunctionTip(bool showTip)
-{
-    if (mCompletionPopup->isVisible()) {
-        pMainWindow->functionTip()->hide();
-        return;
-    }
-    if (inputMethodOn()) {
-        pMainWindow->functionTip()->hide();
-        return;
-    }
-
-    if (!mParser || !mParser->enabled())
-        return;
-
-    bool isFunction = false;
-    auto action = finally([&isFunction]{
-        if (!isFunction)
-            pMainWindow->functionTip()->hide();
-    });
-    const int maxLines=10;
-    QSynedit::BufferCoord caretPos = caretXY();
-    int currentLine = caretPos.line-1;
-    int currentChar = caretPos.ch-1;
-    QSynedit::BufferCoord functionNamePos{-1,-1};
-    bool foundFunctionStart = false;
-    int parenthesisLevel = 0;
-    int braceLevel = 0;
-    int bracketLevel = 0;
-    int paramsCount = 1;
-    int currentParamPos = 1;
-    if (currentLine>=lineCount())
-        return;
-
-    QChar ch=lastNonSpaceChar(currentLine,currentChar);
-    if (ch!='(' && ch!=',')
-        return;
-
-    QSynedit::PTokenAttribute attr;
-    QString token;
-    QSynedit::SyntaxState syntaxState;
-    QSynedit::BufferCoord pos = caretPos;
-    pos.ch--;
-    if (getTokenAttriAtRowCol(pos, token, attr, syntaxState)) {
-        if (syntaxer()->isStringNotFinished(syntaxState.state))
-            return;
-        if (syntaxer()->isCommentNotFinished(syntaxState.state))
-            return;
-        if (attr->tokenType() == QSynedit::TokenType::Character)
-            return;
-    }
-
-    while (currentLine>=0) {
-        QString line = document()->getLine(currentLine);
-        if (currentLine!=caretPos.line-1)
-            currentChar = line.length();
-        QStringList tokens;
-        QList<int> positions;
-        if (currentLine==0)
-            syntaxer()->resetState();
-        else
-            syntaxer()->setState(
-                            document()->getSyntaxState(currentLine-1));
-        syntaxer()->setLine(line,currentLine);
-        while(!syntaxer()->eol()) {
-            int start = syntaxer()->getTokenPos();
-            QString token = syntaxer()->getToken();
-            QSynedit::PTokenAttribute attr = syntaxer()->getTokenAttribute();
-            if (start>=currentChar)
-                break;
-
-            if (attr->tokenType() != QSynedit::TokenType::Comment
-                    && attr->tokenType() != QSynedit::TokenType::Space) {
-                if (attr->tokenType() == QSynedit::TokenType::String)
-                    token="\"\"";
-                tokens.append(token);
-                positions.append(start);
-            }
-            syntaxer()->next();
-        }
-        if (!foundFunctionStart) {
-            for (int i=tokens.length()-1;i>=0;i--) {
-                if (braceLevel>0) {
-                    if (tokens[i]=="{") {
-                        braceLevel--;
-                    } else if (tokens[i]=="}") {
-                        braceLevel++;
-                    }
-                } else if (bracketLevel>0) {
-                    if (tokens[i]=="[") {
-                        bracketLevel--;
-                    } else if (tokens[i]=="]") {
-                        bracketLevel++;
-                    }
-                }else if (parenthesisLevel>0){
-                    if (tokens[i]==")") {
-                        parenthesisLevel++;
-                    } else if (tokens[i]=="(") {
-                        parenthesisLevel--;
-                    }
-                } else {
-                    if (tokens[i]=="(") {
-                        // found start of function
-                        foundFunctionStart = true;
-                        if (i>0) {
-                            functionNamePos.line = currentLine+1;
-                            functionNamePos.ch = positions[i-1]+1;
-                        }
-                        break;
-                    } else if (tokens[i]=="[") {
-                        //we are not in a function call
-                        return;
-                    } else if (tokens[i]=="{") {
-                        //we are not in a function call
-                        return;
-                    } else if (tokens[i]==";") {
-                        //we are not in a function call
-                        return;
-                    } else if (tokens[i]==")") {
-                        parenthesisLevel++;
-                    } else if (tokens[i]=="}") {
-                        braceLevel++;
-                    } else if (tokens[i]=="]") {
-                        bracketLevel++;
-                    } else if (tokens[i]==",") {
-                        paramsCount++;
-                    }
-                }
-            }
-        } else {
-            int i = tokens.length()-1;
-            if (i>=0){
-                if (!tokens[i].isEmpty() &&
-                    isIdentStartChar(tokens[i].front())) {
-                    functionNamePos.line = currentLine+1;
-                    functionNamePos.ch = positions[i]+1;
-                    break;
-                }
-                // not a valid function
-                return;
-            }
-        }
-        if (functionNamePos.ch>=0)
-            break;
-        currentLine--;
-        if (caretPos.line-currentLine>maxLines)
-            break;
-    }
-    isFunction = functionNamePos.ch>=0;
-    currentParamPos = paramsCount-1;
-    if (!isFunction)
-        return;
-    QSynedit::BufferCoord pWordBegin, pWordEnd;
-
-    QString s = getWordAtPosition(this, functionNamePos, pWordBegin,pWordEnd, WordPurpose::wpInformation);
-    int x = pWordBegin.ch-1-1;
-    QString line = lineText(pWordBegin.line);
-    bool hasPreviousWord=false;
-    while (x>=0) {
-        QChar ch=line[x];
-        if (ch == ' ' || ch == '\t') {
-            x--;
-            continue;
-        }
-        if (isIdentChar(ch)) {
-            hasPreviousWord = true;
-            break;
-        }
-        hasPreviousWord = false;
-        break;
-    }
-
-    //handle class initializer
-    if (x >= 0 && hasPreviousWord) {
-        QSynedit::BufferCoord pos = pWordBegin;
-        bool hasTypeQualifier;
-        pos.ch = pWordBegin.ch;
-        QString previousWord = getPreviousWordAtPositionForSuggestion(pos, hasTypeQualifier);
-
-        PStatement statement = mParser->findStatementOf(
-                    mFilename,
-                    previousWord,
-                    pos.line);
-        if (statement) {
-            PStatement typeStatement = mParser->findTypeDef(statement,mFilename);
-            if (typeStatement && typeStatement->kind == StatementKind::Class) {
-                s = previousWord;
-                functionNamePos = pos;
-            }
-        }
-    }
-
-//    qDebug()<<QString("find word at %1:%2 - '%3'")
-//              .arg(FuncStartXY.Line)
-//              .arg(FuncStartXY.Char)
-//              .arg(s);
-    // Don't bother scanning the database when there's no identifier to scan for
-
-    // Only do the cumbersome list filling when showing a new tooltip...
-    if (s != pMainWindow->functionTip()->functionFullName()
-            && !mParser->parsing()) {
-        pMainWindow->functionTip()->clearTips();
-        QList<PStatement> statements=mParser->getListOfFunctions(mFilename,
-                                                                  s,
-                                                                  functionNamePos.line);
-//      qDebug()<<"finding function list:"<<s<<" - "<<statements.length();
-        foreach (const PStatement statement, statements) {
-            pMainWindow->functionTip()->addTip(
-                        statement->command,
-                        statement->fullName,
-                        statement->type,
-                        statement->args,
-                        statement->noNameArgs);
-        }
-    }
-
-    // If we can't find it in our database, hide
-    if (pMainWindow->functionTip()->tipCount()<=0) {
-        pMainWindow->functionTip()->hide();
-        return;
-    }
-    // Position it at the top of the next line
-    QPoint p = displayCoordToPixels(displayXY());
-    p+=QPoint(0,textHeight()+2);
-
-    pMainWindow->functionTip()->setFunctioFullName(s);
-    pMainWindow->functionTip()->guessFunction(paramsCount-1);
-    pMainWindow->functionTip()->setParamIndex(
-                currentParamPos
-                );
-    int w = pMainWindow->functionTip()->width();
-    if (w+p.x() > clientWidth())
-        p.setX(clientWidth()-w-2);
-    pMainWindow->functionTip()->move(mapToGlobal(p));
-    cancelHint();
-    if (showTip)
-        pMainWindow->functionTip()->show();
 }
 
 void Editor::clearUserCodeInTabStops()
@@ -4536,78 +2853,15 @@ void Editor::popUserCodeInTabStops()
 
 void Editor::onExportedFormatToken(QSynedit::PSyntaxer syntaxer, int Line, int column, const QString &token, QSynedit::PTokenAttribute& attr)
 {
-    if (!syntaxer)
-        return;
-    if (token.isEmpty())
-        return;
-    //don't do this
-    if (mCompletionPopup->isVisible() || mHeaderCompletionPopup->isVisible())
-        return;
-
-    if (mParser && (attr == syntaxer->identifierAttribute())) {
-        QSynedit::BufferCoord p{column,Line};
-        QSynedit::BufferCoord pBeginPos,pEndPos;
-        QString s= getWordAtPosition(this,p, pBeginPos,pEndPos, WordPurpose::wpInformation);
-//        qDebug()<<s;
-        PStatement statement = mParser->findStatementOf(mFilename,
-          s , p.line);
-        while (statement && statement->kind == StatementKind::Alias)
-            statement = mParser->findAliasedStatement(statement);
-        StatementKind kind = getKindOfStatement(statement);
-        if (kind == StatementKind::Unknown) {
-            if ((pEndPos.line>=1)
-              && (pEndPos.ch>=0)
-              && (pEndPos.ch < lineText(pEndPos.line).length())
-              && (lineText(pEndPos.line)[pEndPos.ch] == '(')) {
-                kind = StatementKind::Function;
-            } else {
-                kind = StatementKind::Variable;
-            }
-        }
-        QSynedit::CppSyntaxer* cppSyntaxer = dynamic_cast<QSynedit::CppSyntaxer*>(syntaxer.get());
-        switch(kind) {
-        case StatementKind::Function:
-        case StatementKind::Constructor:
-        case StatementKind::Destructor:
-            attr = cppSyntaxer->functionAttribute();
-            break;
-        case StatementKind::Class:
-        case StatementKind::Typedef:
-            attr = cppSyntaxer->classAttribute();
-            break;
-        case StatementKind::EnumClassType:
-        case StatementKind::EnumType:
-            break;
-        case StatementKind::LocalVariable:
-        case StatementKind::Parameter:
-            attr = cppSyntaxer->localVarAttribute();
-            break;
-        case StatementKind::Variable:
-            attr = cppSyntaxer->variableAttribute();
-            break;
-        case StatementKind::GlobalVariable:
-            attr = cppSyntaxer->globalVarAttribute();
-            break;
-        case StatementKind::Enum:
-        case StatementKind::Preprocessor:
-            attr = cppSyntaxer->preprocessorAttribute();
-            break;
-        case StatementKind::Keyword:
-            attr = cppSyntaxer->keywordAttribute();
-            break;
-        case StatementKind::Namespace:
-        case StatementKind::NamespaceAlias:
-            attr = cppSyntaxer->stringAttribute();
-            break;
-        default:
-            break;
-        }
-    }
+    Q_UNUSED(syntaxer)
+    Q_UNUSED(Line)
+    Q_UNUSED(column)
+    Q_UNUSED(token)
+    Q_UNUSED(attr)
 }
 
 void Editor::onScrollBarValueChanged()
 {
-    pMainWindow->functionTip()->hide();
 }
 
 void Editor::updateHoverLink(int line)
@@ -4642,26 +2896,6 @@ quint64 Editor::lastFocusOutTime() const
     return mLastFocusOutTime;
 }
 
-PCppParser Editor::sharedParser(ParserLanguage language)
-{
-    PCppParser parser;
-    if (mSharedParsers.contains(language)) {
-        parser=mSharedParsers[language].lock();
-    }
-    if (!parser) {
-        parser=std::make_shared<CppParser>();
-        parser->setLanguage(language);
-        parser->setOnGetFileStream(
-                    std::bind(
-                        &EditorList::getContentFromOpenedEditor,pMainWindow->editorList(),
-                        std::placeholders::_1, std::placeholders::_2));
-        resetCppParser(parser);
-        parser->setEnabled(true);
-        mSharedParsers.insert(language,parser);
-    }
-    return parser;
-}
-
 bool Editor::canAutoSave() const
 {
     return mCanAutoSave;
@@ -4682,478 +2916,12 @@ void Editor::setHideTime(const QDateTime &newHideTime)
     mHideTime = newHideTime;
 }
 
-const std::shared_ptr<QHash<StatementKind, std::shared_ptr<ColorSchemeItem> > > &Editor::statementColors() const
-{
-    return mStatementColors;
-}
-
-void Editor::setStatementColors(const std::shared_ptr<QHash<StatementKind, std::shared_ptr<ColorSchemeItem> > > &newStatementColors)
-{
-    mStatementColors = newStatementColors;
-}
-
-bool Editor::useCppSyntax() const
-{
-    return mUseCppSyntax;
-}
-
-void Editor::setUseCppSyntax(bool newUseCppSyntax)
-{
-    mUseCppSyntax = newUseCppSyntax;
-}
-
 void Editor::setProject(Project *pProject)
 {
     if (mProject == pProject)
         return;
     mProject = pProject;
-    if (mProject) {
-        if (syntaxer()->language() == QSynedit::ProgrammingLanguage::CPP) {
-            mParser = mProject->cppParser();
-            if (isVisible()) {
-                if (mParser && mParser->parsing()) {
-                    connect(mParser.get(),
-                            &CppParser::onEndParsing,
-                            this,
-                            &Editor::onEndParsing);
-                } else {
-                    invalidate();
-                }
-            }
-        }
-    } else {
-        initParser();
-    }
-}
-
-void Editor::gotoDeclaration(const QSynedit::BufferCoord &pos)
-{
-    if (!parser())
-        return;
-    // Exit early, don't bother creating a stream (which is slow)
-    QStringList expression = getExpressionAtPosition(pos);
-
-    // Find it's definition
-    PStatement statement = parser()->findStatementOf(
-                filename(),
-                expression,
-                pos.line);
-
-    if (!statement) {
-        return;
-    }
-    QString filename;
-    int line;
-    if (statement->fileName == mFilename && statement->line == pos.line) {
-            filename = statement->definitionFileName;
-            line = statement->definitionLine;
-    } else {
-        filename = statement->fileName;
-        line = statement->line;
-    }
-    Editor *e = pMainWindow->openFile(filename);
-    if (e) {
-        e->setCaretPositionAndActivate(line,1);
-    }
-}
-
-void Editor::gotoDefinition(const QSynedit::BufferCoord &pos)
-{
-    if (!parser())
-        return;
-    QStringList expression = getExpressionAtPosition(pos);
-
-    // Find it's definition
-    PStatement statement = parser()->findStatementOf(
-                filename(),
-                expression,
-                pos.line);
-
-    if (!statement) {
-        // pMainWindow->updateStatusbarMessage(tr("Symbol '%1' not found!").arg(phrase));
-        return;
-    }
-    QString filename;
-    int line;
-    if (statement->definitionFileName == mFilename && statement->definitionLine == pos.line) {
-            filename = statement->fileName;
-            line = statement->line;
-    } else {
-        filename = statement->definitionFileName;
-        line = statement->definitionLine;
-    }
-    Editor *e = pMainWindow->editorList()->getOpenedEditorByFilename(filename);
-    if (!e)
-        e = pMainWindow->openFile(filename);
-    if (e) {
-        e->setCaretPositionAndActivate(line,1);
-    }
-}
-
-QString getWordAtPosition(QSynedit::QSynEdit *editor, const QSynedit::BufferCoord &p, QSynedit::BufferCoord &pWordBegin, QSynedit::BufferCoord &pWordEnd, Editor::WordPurpose purpose)
-{
-    QString result = "";
-    QString s;
-    if ((p.line<1) || (p.line>editor->lineCount())) {
-        pWordBegin = p;
-        pWordEnd = p;
-        return "";
-    }
-
-    s = editor->lineText(p.line);
-    int len = s.length();
-
-    int wordBegin = p.ch - 1 - 1; //BufferCoord::Char starts with 1
-    int wordEnd = p.ch - 1 - 1;
-
-    // Copy forward until end of word
-    if (purpose == Editor::WordPurpose::wpEvaluation
-            || purpose == Editor::WordPurpose::wpInformation) {
-        while (wordEnd + 1 < len) {
-            if ((purpose == Editor::WordPurpose::wpEvaluation)
-                    && (s[wordEnd + 1] == '[')) {
-                if (!findComplement(s, '[', ']', wordEnd, 1))
-                    break;
-            } else if (editor->isIdentChar(s[wordEnd + 1])) {
-                wordEnd++;
-            } else
-                break;
-        }
-    }
-
-
-    // Copy backward until % .
-    if (purpose == Editor::WordPurpose::wpATTASMKeywords) {
-        while ((wordBegin >= 0) && (wordBegin < len)) {
-           if (editor->isIdentChar(s[wordBegin]))
-               wordBegin--;
-           else if (s[wordBegin] == '%') {
-               wordBegin--;
-               break;
-           } else if (s[wordBegin] == '.') {
-                   wordBegin--;
-                   break;
-           } else
-               break;
-        }
-    }
-
-    if (purpose == Editor::WordPurpose::wpKeywords) {
-        while ((wordBegin >= 0) && (wordBegin < len)) {
-           if (editor->isIdentChar(s[wordBegin])) {
-               wordBegin--;
-           } else if (s[wordBegin] == '.') {
-               wordBegin--;
-           } else
-               break;
-        }
-    }
-
-    // Copy backward until #
-    if (purpose == Editor::WordPurpose::wpDirective) {
-        while ((wordBegin >= 0) && (wordBegin < len)) {
-           if (editor->isIdentChar(s[wordBegin]))
-               wordBegin--;
-           else if (s[wordBegin] == '#') {
-               wordBegin--;
-               break;
-           } else
-               break;
-        }
-    }
-
-    // Copy backward until @
-    if (purpose == Editor::WordPurpose::wpJavadoc) {
-        while ((wordBegin >= 0) && (wordBegin < len)) {
-           if (editor->isIdentChar(s[wordBegin]))
-               wordBegin--;
-           else if (s[wordBegin] == '@') {
-               wordBegin--;
-               break;
-           } else
-               break;
-        }
-    }
-
-    // Copy backward until begin of path
-    if (purpose == Editor::WordPurpose::wpHeaderCompletion) {
-        while ((wordBegin >= 0) && (wordBegin < len)) {
-            if (editor->isIdentChar(s[wordBegin])) {
-                wordBegin--;
-            } else if (s[wordBegin] == '.'
-                    || s[wordBegin] == '+') {
-                wordBegin--;
-            } else if (s[wordBegin] == '/'
-                     || s[wordBegin] == '\\') {
-                wordBegin--;
-                break;
-            } else
-                break;
-        }
-    }
-
-    if (purpose == Editor::WordPurpose::wpHeaderCompletionStart) {
-        while ((wordBegin >= 0) && (wordBegin < len)) {
-            if (s[wordBegin] == '"'
-                    || s[wordBegin] == '<') {
-                wordBegin--;
-                break;
-            } else if (s[wordBegin] == '/'
-                         || s[wordBegin] == '\\'
-                         || s[wordBegin] == '.') {
-                    wordBegin--;
-            } else  if (editor->isIdentChar(s[wordBegin]))
-                wordBegin--;
-            else
-                break;
-        }
-    }
-
-//        && ( wordBegin < len)
-    // Copy backward until begin of word
-    if (purpose == Editor::WordPurpose::wpCompletion
-            || purpose == Editor::WordPurpose::wpEvaluation
-            || purpose == Editor::WordPurpose::wpInformation) {
-        while ((wordBegin >= 0) && (wordBegin<len)) {
-            if (s[wordBegin] == ']') {
-                if (!findComplement(s, ']', '[', wordBegin, -1))
-                    break;
-                else
-                    wordBegin--; // step over mathing [
-            } else if (editor->isIdentChar(s[wordBegin])) {
-                wordBegin--;
-            } else if (s[wordBegin] == '.'
-                       || s[wordBegin] == ':'
-                       || s[wordBegin] == '~') { // allow destructor signs
-                wordBegin--;
-            } else if (
-                       (s[wordBegin] == '>')
-                       && (wordBegin+2<len)
-                       && (s[wordBegin+1]==':')
-                       && (s[wordBegin+2]==':')
-                       ) { // allow template
-                if (!findComplement(s, '>', '<', wordBegin, -1))
-                    break;
-                else
-                    wordBegin--; // step over >
-            } else if ((wordBegin-1 >= 0)
-                       && (s[wordBegin - 1] == '-')
-                       && (s[wordBegin] == '>')) {
-                wordBegin-=2;
-            } else if ((wordBegin-1 >= 0)
-                   && (s[wordBegin - 1] == ':')
-                   && (s[wordBegin] == ':')) {
-                wordBegin-=2;
-            } else if ((wordBegin > 0)
-                       && (s[wordBegin] == ')')) {
-                if (!findComplement(s, ')', '(', wordBegin, -1))
-                    break;
-                else
-                    wordBegin--; // step over mathing (
-            } else
-                break;
-        }
-    }
-
-    // Get end result
-    result = s.mid(wordBegin+1, wordEnd - wordBegin);
-    pWordBegin.line = p.line;
-    pWordBegin.ch = wordBegin+1;
-    pWordEnd.line = p.line;
-    pWordEnd.ch = wordEnd;
-
-    // last line still have part of word
-    if (!result.isEmpty()
-            && (
-                result[0] == '.'
-                || result[0] == '-')
-            && (purpose == Editor::WordPurpose::wpCompletion
-                || purpose == Editor::WordPurpose::wpEvaluation
-                || purpose == Editor::WordPurpose::wpInformation)) {
-        int i = wordBegin;
-        int line=p.line;
-        while (line>=1) {
-            while (i>=0) {
-                if (s[i] == ' '
-                        || s[i] == '\t')
-                    i--;
-                else
-                    break;
-            }
-            if (i<0) {
-                line--;
-                if (line>=1) {
-                    s=editor->lineText(line);
-                    i=s.length();
-                    continue;
-                } else
-                    break;
-            } else {
-                QSynedit::BufferCoord highlightPos;
-                QSynedit::BufferCoord pDummy;
-                highlightPos.line = line;
-                highlightPos.ch = i+1;
-                result = getWordAtPosition(editor, highlightPos,pWordBegin,pDummy,purpose)+result;
-                break;
-            }
-        }
-    }
-
-    // Strip function parameters
-    int paramBegin,paramEnd;
-    while (true) {
-        paramBegin = result.indexOf('(');
-        if (paramBegin > 0) {
-            paramEnd = paramBegin;
-            if ((paramBegin==0)
-                    && findComplement(result, '(', ')', paramEnd, 1)
-                    && (paramEnd = result.length()-1) ) {
-                //remove the enclosing parenthese pair
-                result = result.mid(1,result.length()-2);
-                continue;
-            } else {
-                paramEnd = paramBegin;
-              if (findComplement(result, '(', ')', paramEnd, 1)) {
-                  result.remove(paramBegin, paramEnd - paramBegin + 1);
-              } else
-                  break;
-            }
-        } else
-            break;
-    }
-
-    paramBegin = 0;
-    while ((paramBegin < result.length()) && (result[paramBegin] == '*')) {
-        paramBegin++;
-    }
-    result.remove(0,paramBegin);
-    return result;
-}
-
-QString Editor::getPreviousWordAtPositionForSuggestion(const QSynedit::BufferCoord &p, bool &hasTypeQualifier)
-{
-    hasTypeQualifier = false;
-    QString result;
-    if ((p.line<1) || (p.line>lineCount())) {
-        return "";
-    }
-    bool inFunc = testInFunc(p);
-
-    QString s = lineText(p.line);
-    int wordBegin;
-    int wordEnd = p.ch-2;
-    if (wordEnd >= s.length())
-        wordEnd = s.length()-1;
-    while (true) {
-        int bracketLevel=0;
-        bool skipNextWord=false;
-        while (wordEnd > 0) {
-          if (s[wordEnd] == '>'
-                 || s[wordEnd] == ']') {
-              bracketLevel++;
-          } else if (s[wordEnd] == '<'
-                     || s[wordEnd] == '[') {
-              if (bracketLevel>0)
-                  bracketLevel--;
-              else
-                  return "";
-          } else if (bracketLevel==0) {
-              //Differentiate multiple definition and function parameter define here
-              if (s[wordEnd] == ',') {
-                  if (inFunc) // in func, dont skip ','
-                      break;
-                  else
-                      skipNextWord=true;
-              } else if (s[wordEnd] != ' '
-                         && s[wordEnd] != '\t') {
-                  break;
-              }
-          }
-          wordEnd--;
-        }
-        if (wordEnd<0)
-            return "";
-        if (bracketLevel > 0)
-            return "";
-        if (!isIdentChar(s[wordEnd]))
-            return "";
-
-        wordBegin = wordEnd;
-        while ((wordBegin >= 0) && (isIdentChar(s[wordBegin]) || s[wordBegin]==':') ) {
-            wordBegin--;
-        }
-        if (wordBegin<0 || s[wordBegin]!='#')
-            wordBegin++;
-
-        if (s[wordBegin]>='0' && s[wordBegin]<='9') // not valid word
-            return "";
-
-        result = s.mid(wordBegin, wordEnd - wordBegin+1);
-        if (CppTypeQualifiers.contains(result))
-            hasTypeQualifier = true;
-        else if (!skipNextWord)
-            break;
-        // if ((result != "const") && !skipNextWord)
-        //     break;
-        wordEnd = wordBegin-1;
-    }
-    return result;
-}
-
-QString Editor::getPreviousWordAtPositionForCompleteFunctionDefinition(const QSynedit::BufferCoord &p)
-{
-    QString result;
-    if ((p.line<1) || (p.line>lineCount())) {
-        return "";
-    }
-
-    QString s = lineText(p.line);
-    int wordBegin;
-    int wordEnd = p.ch-2;
-    if (wordEnd >= s.length())
-        wordEnd = s.length()-1;
-    while (wordEnd > 0 &&  (isIdentChar(s[wordEnd]) || s[wordEnd] == ':')) {
-        wordEnd--;
-    }
-    int bracketLevel=0;
-    while (wordEnd > 0) {
-        if (s[wordEnd] == '>'
-               || s[wordEnd] == ']') {
-            bracketLevel++;
-        } else if (s[wordEnd] == '<'
-                   || s[wordEnd] == '[') {
-            if (bracketLevel>0)
-                bracketLevel--;
-            else
-                break;
-        } else if (bracketLevel==0) {
-            if (s[wordEnd]=='*' || s[wordEnd]=='&' || s[wordEnd]==' ' || s[wordEnd]=='\t') {
-                //do nothing
-            } else if (isIdentChar(s[wordEnd]))
-                break;
-            else
-                return ""; //error happened
-        }
-        wordEnd--;
-    }
-    if (wordEnd<0)
-        return "";
-
-//        if (!isIdentChar(s[wordEnd]))
-//            return "";
-
-    wordBegin = wordEnd;
-    while ((wordBegin >= 0) && isIdentChar(s[wordBegin]) ) {
-        wordBegin--;
-    }
-    wordBegin++;
-
-    if (wordBegin<s.length() && s[wordBegin]>='0' && s[wordBegin]<='9') // not valid word
-        return "";
-
-    result = s.mid(wordBegin, wordEnd - wordBegin+1);
-
-    return result;
+    invalidate();
 }
 
 void Editor::reformat(bool doReparse)
@@ -5233,11 +3001,6 @@ void Editor::checkSyntaxInBack()
     pMainWindow->checkSyntaxInBack(this);
 }
 
-
-const PCppParser &Editor::parser() const
-{
-    return mParser;
-}
 
 void Editor::tab()
 {
@@ -5466,22 +3229,6 @@ void Editor::applySettings()
         setRightEdgeColor(pSettings->editor().rightEdgeLineColor());
     } else {
         setRightEdge(0);
-    }
-
-    if (syntaxer()->language() == QSynedit::ProgrammingLanguage::CPP) {
-        QSet<QString> set;
-        if (pSettings->editor().enableCustomCTypeKeywords()) {
-            foreach(const QString& s, pSettings->editor().customCTypeKeywords())
-                set.insert(s);
-        }
-#ifdef ENABLE_SDCC
-        if (!inProject() && pSettings->compilerSets().defaultSet()
-               && pSettings->compilerSets().defaultSet()->compilerType()==CompilerType::SDCC) {
-            for(auto it=SDCCKeywords.begin();it!=SDCCKeywords.end();++it)
-                set.insert(it.key());
-        }
-#endif
-        ((QSynedit::CppSyntaxer*)(syntaxer().get()))->setCustomTypeKeywords(set);
     }
 
     initAutoBackup();

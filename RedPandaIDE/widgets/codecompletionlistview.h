@@ -19,7 +19,7 @@
 
 #include <QListView>
 #include <QKeyEvent>
-#include "../parser/parserutils.h"
+#include <functional>
 using KeyPressedCallback = std::function<bool (QKeyEvent *)>;
 using InputMethodCallback = std::function<bool (QInputMethodEvent*)>;
 

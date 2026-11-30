@@ -213,12 +213,7 @@ bool EditorList::closeEditor(Editor* editor, bool transferFocus, bool force) {
         editor = getEditor();
         if (editor) {
             editor->activate();
-            pMainWindow->updateClassBrowserForEditor(editor);
         }
-    }
-    editor = getEditor();
-    if (!editor) {
-        pMainWindow->updateClassBrowserForEditor(nullptr);
     }
     emit editorClosed();
     endUpdate();

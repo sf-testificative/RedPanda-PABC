@@ -20,7 +20,6 @@
 #include "utils.h"
 #include "systemconsts.h"
 #include "editorlist.h"
-#include <parser/cppparser.h>
 #include "utils.h"
 #include "qt_utils/charsetinfo.h"
 #include "projecttemplate.h"
@@ -56,11 +55,6 @@ Project::Project(const QString &filename, const QString &name,
     mFileSystemWatcher(fileSystemWatcher)
 {
     mFilename = QFileInfo(filename).absoluteFilePath();
-    mParser = std::make_shared<CppParser>();
-    mParser->setOnGetFileStream(
-                std::bind(
-                    &EditorList::getContentFromOpenedEditor,mEditorList,
-                    std::placeholders::_1, std::placeholders::_2));
     mFileSystemWatcher->addPath(directory());
 }
 
@@ -73,7 +67,6 @@ std::shared_ptr<Project> Project::load(const QString &filename, EditorList *edit
                                                                parent);
     project->open();
     project->mModified = false;
-    resetCppParser(project->mParser, project->mOptions.compilerSet);
     return project;
 }
 
@@ -92,10 +85,8 @@ std::shared_ptr<Project> Project::create(
     ini.SetValue("Project","filename", toByteArray(extractRelativePath(project->directory(),
                                                                        project->mFilename)));
     ini.SetValue("Project","name", toByteArray(project->mName));
-    project->mParser->setEnabled(false);
     if (!project->assignTemplate(pTemplate,useCpp))
         return std::shared_ptr<Project>();
-    resetCppParser(project->mParser, project->mOptions.compilerSet);
 
     project->mModified = true;
     ini.SaveFile(project->mFilename.toLocal8Bit());
@@ -601,20 +592,6 @@ bool Project::removeFolder(PProjectModelNode node)
     return true;
 }
 
-void Project::resetParserProjectFiles()
-{
-    mParser->clearProjectFiles();
-    mParser->clearProjectIncludePaths();
-    foreach (const PProjectUnit& unit, mUnits) {
-        if (isCFile(unit->fileName())
-                || isHFile(unit->fileName()))
-            mParser->addProjectFile(unit->fileName(),true);
-    }
-    foreach (const QString& s, mOptions.includeDirs) {
-        mParser->addProjectIncludePath(s);
-    }
-}
-
 void Project::saveAll()
 {
     if (!saveUnits())
@@ -699,13 +676,6 @@ void Project::renameUnit(PProjectUnit& unit, const QString &newFileName)
     if (newFileName.compare(unit->fileName(),PATH_SENSITIVITY)==0)
         return;
 
-    if (mParser) {
-        mParser->removeProjectFile(unit->fileName());
-        mParser->addProjectFile(newFileName,true);
-    }
-
-    if (mParser)
-        mParser->invalidateFile(unit->fileName());
     Editor * editor=unitEditor(unit);
     if (editor) {
         //prevent recurse
@@ -713,8 +683,6 @@ void Project::renameUnit(PProjectUnit& unit, const QString &newFileName)
     } else {
         copyFile(unit->fileName(),newFileName,true);
     }
-    if (mParser)
-        mParser->parseFile(newFileName,true);
 
     internalRemoveUnit(unit,false,true);
 
@@ -2178,11 +2146,6 @@ QStringList Project::absolutePaths(const QStringList &files)
         lst.append(absolutePath(file));
     }
     return lst;
-}
-
-PCppParser Project::cppParser()
-{
-    return mParser;
 }
 
 void Project::removeFolderRecurse(PProjectModelNode node)

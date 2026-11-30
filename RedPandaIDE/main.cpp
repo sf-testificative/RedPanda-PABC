@@ -34,7 +34,6 @@
 #include "colorscheme.h"
 #include "iconsmanager.h"
 #include <qt_utils/charsetinfo.h>
-#include "parser/parserutils.h"
 #include "editorlist.h"
 #include "widgets/choosethemedialog.h"
 #include "thememanager.h"
@@ -381,8 +380,6 @@ int main(int argc, char *argv[])
     qRegisterMetaType<PCompileIssue>("PCompileIssue&");
     qRegisterMetaType<QVector<int>>("QVector<int>");
     qRegisterMetaType<QHash<int,QString>>("QHash<int,QString>");
-
-    initParser();
 
     try {
 

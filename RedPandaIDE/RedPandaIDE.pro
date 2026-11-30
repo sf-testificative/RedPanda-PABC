@@ -133,13 +133,7 @@ SOURCES += \
     debugger/gdbmiresultparser.cpp \
 #    debugger/dapprotocol.cpp \
 #    debugger/dapdebugger.cpp \    
-    cpprefacter.cpp \
     intellisensemanager.cpp \
-    parser/cppparser.cpp \
-    parser/cpppreprocessor.cpp \
-    parser/cpptokenizer.cpp \
-    parser/parserutils.cpp \
-    parser/statementmodel.cpp \
     problems/competitivecompenionhandler.cpp \
     problems/freeprojectsetformat.cpp \
     problems/ojproblemset.cpp \
@@ -175,7 +169,6 @@ SOURCES += \
     settingsdialog/projectprecompilewidget.cpp \
     settingsdialog/toolsgeneralwidget.cpp \
     shortcutmanager.cpp \
-    symbolusagemanager.cpp \
     syntaxermanager.cpp \
     thememanager.cpp \
     todoparser.cpp \
@@ -184,7 +177,6 @@ SOURCES += \
     widgets/aboutdialog.cpp \
     widgets/bookmarkmodel.cpp \
     widgets/choosethemedialog.cpp \
-    widgets/classbrowser.cpp \
     widgets/codecompletionlistview.cpp \
     widgets/codecompletionpopup.cpp \
     widgets/cpudialog.cpp \
@@ -221,15 +213,12 @@ SOURCES += \
     widgets/editorstabwidget.cpp \
     widgets/filenameeditdelegate.cpp \
     widgets/filepropertiesdialog.cpp \
-    widgets/functiontooltipwidget.cpp \
-    widgets/headercompletionpopup.cpp \
     widgets/infomessagebox.cpp \
     widgets/issuestable.cpp \
     widgets/labelwithmenu.cpp \
     widgets/lightfusionstyle.cpp \
     widgets/linenumbertexteditor.cpp \
     widgets/macroinfomodel.cpp \
-    widgets/newclassdialog.cpp \
     widgets/newheaderdialog.cpp \
     widgets/newprojectdialog.cpp \
     widgets/newprojectunitdialog.cpp \
@@ -265,14 +254,8 @@ HEADERS += \
     debugger/gdbmiresultparser.h \
 #    debugger/dapprotocol.h \    
 #    debugger/dapdebugger.h \    
-    cpprefacter.h \
     customfileiconprovider.h \
     intellisensemanager.h \
-    parser/cppparser.h \
-    parser/cpppreprocessor.h \
-    parser/cpptokenizer.h \
-    parser/parserutils.h \
-    parser/statementmodel.h \
     problems/competitivecompenionhandler.h \
     problems/freeprojectsetformat.h \
     problems/ojproblemset.h \
@@ -308,7 +291,6 @@ HEADERS += \
     settingsdialog/projectprecompilewidget.h \
     settingsdialog/toolsgeneralwidget.h \
     shortcutmanager.h \
-    symbolusagemanager.h \
     syntaxermanager.h \
     thememanager.h \
     todoparser.h \
@@ -317,7 +299,6 @@ HEADERS += \
     widgets/aboutdialog.h \
     widgets/bookmarkmodel.h \
     widgets/choosethemedialog.h \
-    widgets/classbrowser.h \
     widgets/codecompletionlistview.h \
     widgets/codecompletionpopup.h \
     widgets/cpudialog.h \
@@ -354,15 +335,12 @@ HEADERS += \
     widgets/editorstabwidget.h \
     widgets/filenameeditdelegate.h \
     widgets/filepropertiesdialog.h \
-    widgets/functiontooltipwidget.h \
-    widgets/headercompletionpopup.h \
     widgets/infomessagebox.h \
     widgets/issuestable.h \
     widgets/labelwithmenu.h \
     widgets/lightfusionstyle.h \
     widgets/linenumbertexteditor.h \
     widgets/macroinfomodel.h \
-    widgets/newclassdialog.h \
     widgets/newheaderdialog.h \
     widgets/newprojectdialog.h \
     widgets/newprojectunitdialog.h \
@@ -426,7 +404,6 @@ FORMS += \
     widgets/editorfontdialog.ui \
     widgets/filepropertiesdialog.ui \
     widgets/infomessagebox.ui \
-    widgets/newclassdialog.ui \
     widgets/newheaderdialog.ui \
     widgets/newprojectdialog.ui \
     widgets/newprojectunitdialog.ui \

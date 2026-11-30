@@ -25,12 +25,8 @@
 #include <QSortFilterProxyModel>
 #include "common.h"
 #include "widgets/searchresultview.h"
-#include "widgets/classbrowser.h"
 #include "widgets/codecompletionpopup.h"
-#include "widgets/headercompletionpopup.h"
-#include "widgets/functiontooltipwidget.h"
 #include "caretlist.h"
-#include "symbolusagemanager.h"
 #include "codesnippetsmanager.h"
 #include "todoparser.h"
 #include "toolsmanager.h"
@@ -142,7 +138,6 @@ public:
     void checkSyntaxInBack(Editor* e);
     int compileIssueCount() const;
     int compileErrorCount() const;
-    bool parsing();
     bool compile();
     void runExecutable(
             const QString& exeName,
@@ -171,7 +166,6 @@ public:
     void changeDebugOutputLastline(const QString& text);
     void updateDebugEval(const QString& value);
     void rebuildOpenedFileHisotryMenu();
-    void updateClassBrowserForEditor(Editor* editor);
     void resetAutoSaveTimer();
     void updateShortcuts();
     bool saveLastOpens();
@@ -200,18 +194,10 @@ public:
 
     const std::shared_ptr<CodeCompletionPopup> &completionPopup() const;
 
-    const std::shared_ptr<HeaderCompletionPopup> &headerCompletionPopup() const;
-
-    const std::shared_ptr<FunctionTooltipWidget> &functionTip() const;
-
     CaretList &caretList();
     void updateCaretActions();
 
     std::shared_ptr<Project> project();
-
-    const std::shared_ptr<QHash<StatementKind, std::shared_ptr<ColorSchemeItem> > > &statementColors() const;
-
-    PSymbolUsageManager &symbolUsageManager();
 
     PCodeSnippetManager &codeSnippetManager();
 
@@ -260,9 +246,6 @@ public slots:
     void onDebugCommandInput(const QString& command);
     void onDebugEvaluateInput();
     void onDebugMemoryAddressInput();
-    void onParserProgress(const QString& fileName, int total, int current);
-    void onStartParsing();
-    void onEndParsing(int total, int updateView);
     void onEvalValueReady(const QString& value);
     void onLocalsReady(const QStringList& value);
     void onEditorContextMenu(const QPoint& pos);
@@ -313,7 +296,6 @@ private:
             const QString &objectName,
             const QString &groupName,
             QKeySequence shortcut=QKeySequence());
-    void scanActiveProject(bool parse=false);
     void showSearchReplacePanel(bool show);
     void clearIssues();
     void doCompileRun(RunType runType);
@@ -332,7 +314,6 @@ private:
     void setProjectViewCurrentUnit(std::shared_ptr<ProjectUnit> unit);
 
     void reparseNonProjectEditors();
-    QString switchHeaderSourceTarget(Editor *editor);
 
     void modifyBreakpointCondition(int index);
     void initEditorActions();
@@ -363,7 +344,6 @@ private slots:
     void onSearchViewContextMenu(const QPoint& pos);
     void onBreakpointsViewContextMenu(const QPoint& pos);
     void onProjectViewContextMenu(const QPoint& pos);
-    void onClassBrowserContextMenu(const QPoint& pos);
     void onDebugConsoleContextMenu(const QPoint& pos);
     void onFileEncodingContextMenu(const QPoint& pos);
     void onFilesViewContextMenu(const QPoint& pos);
@@ -412,15 +392,6 @@ private slots:
     void onFilesViewOpenInTerminal();
     void onFilesViewOpenWithExternal();
     void onFilesViewOpen();
-    void onClassBrowserGotoDeclaration();
-    void onClassBrowserGotoDefinition();
-    void onClassBrowserShowInherited();
-    void onClassBrowserSortByType();
-    void onClassBrowserSortByName();
-    void onClassBrowserChangeScope();
-    void onClassBrowserRefreshStart();
-    void onClassBrowserRefreshEnd();
-
     void onProjectSwitchCustomViewMode();
     void onProjectSwitchFileSystemViewMode();
     void onProjectRemoveFolder();
@@ -562,12 +533,6 @@ private slots:
 
     void on_actionBreakpoint_property_triggered();
 
-    void on_actionGoto_Declaration_triggered();
-
-    void on_actionGoto_Definition_triggered();
-
-    void on_actionFind_references_triggered();
-
     void on_actionOpen_Containing_Folder_triggered();
 
     void on_actionOpen_Terminal_triggered();
@@ -602,16 +567,12 @@ private slots:
 
     void on_actionProject_Open_In_Terminal_triggered();
 
-    void on_classBrowser_doubleClicked(const QModelIndex &index);
-
     void on_EditorTabsLeft_currentChanged(int index);
     void on_EditorTabsRight_currentChanged(int index);
 
     void on_tableTODO_doubleClicked(const QModelIndex &index);
 
     void on_actionAbout_triggered();
-
-    void on_actionRename_Symbol_triggered();
 
     void on_btnReplace_clicked();
 
@@ -667,7 +628,6 @@ private slots:
 
     void on_actionWatch_triggered();
 
-    void on_actionStructure_triggered();
 
     void on_actionFiles_triggered();
 
@@ -779,7 +739,6 @@ private slots:
 
     void on_actionGoto_block_end_triggered();
 
-    void on_actionSwitchHeaderSource_triggered();
 
 
     void onImportFPSProblemSet();
@@ -883,14 +842,11 @@ private:
     bool mOpeningFiles;
     bool mOpeningProject;
     bool mClosingProject;
-    QElapsedTimer mParserTimer;
     QFileSystemWatcher mFileSystemWatcher;
     std::shared_ptr<Project> mProject;
     Qt::DockWidgetArea mMessagesDockLocation;
 
     std::shared_ptr<CodeCompletionPopup> mCompletionPopup;
-    std::shared_ptr<HeaderCompletionPopup> mHeaderCompletionPopup;
-    std::shared_ptr<FunctionTooltipWidget> mFunctionTip;
 
     std::shared_ptr<VisitHistoryManager> mVisitHistoryManager;
 
@@ -900,9 +856,6 @@ private:
     PSearchResultListModel mSearchResultListModel;
     PSearchResultTreeModel mSearchResultTreeModel;
     PSearchResultTreeViewDelegate mSearchViewDelegate;
-    ClassBrowserModel mClassBrowserModel;
-    std::shared_ptr<QHash<StatementKind, std::shared_ptr<ColorSchemeItem> > > mStatementColors;
-    PSymbolUsageManager mSymbolUsageManager;
     PCodeSnippetManager mCodeSnippetManager;
     PTodoParser mTodoParser;
     PToolsManager mToolsManager;
@@ -912,7 +865,6 @@ private:
     OJProblemModel mOJProblemModel;
     int mOJProblemSetNameCounter;
 
-    QString mClassBrowserCurrentStatement;
     QString mFilesViewNewCreatedFolder;
     QString mFilesViewNewCreatedFile;
 
@@ -957,16 +909,6 @@ private:
     QAction * mProject_Remove_Folder;
     QAction * mProject_SwitchFileSystemViewMode;
     QAction * mProject_SwitchCustomViewMode;
-
-    //actions for class browser
-    QAction * mClassBrowser_Sort_By_Type;
-    QAction * mClassBrowser_Sort_By_Name;
-    QAction * mClassBrowser_Show_Inherited;
-    QAction * mClassBrowser_goto_declaration;
-    QAction * mClassBrowser_goto_definition;
-    QAction * mClassBrowser_Show_CurrentFile;
-    QAction * mClassBrowser_Show_WholeProject;
-    QWidget * mClassBrowserToolbar;
 
     //actions for files view
     QAction * mFilesView_Open;

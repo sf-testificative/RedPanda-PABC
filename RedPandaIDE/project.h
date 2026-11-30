@@ -27,7 +27,6 @@
 
 class Project;
 class Editor;
-class CppParser;
 class EditorList;
 class QFileSystemWatcher;
 
@@ -247,7 +246,6 @@ public:
     void rebuildNodes();
     bool removeUnit(PProjectUnit& unit, bool doClose, bool removeFile = false);
     bool removeFolder(PProjectModelNode node);
-    void resetParserProjectFiles();
     void saveAll(); // save [Project] and  all [UnitX]
     void saveLayout(); // save all [UnitX]
     void saveOptions();
@@ -272,7 +270,6 @@ public:
 
     void setEncoding(const QByteArray& encoding);
 
-    std::shared_ptr<CppParser> cppParser();
     const QString &filename() const;
 
     const QString &name() const;
@@ -349,7 +346,6 @@ private:
     QString mName;
     bool mModified;
     QStringList mFolders;
-    std::shared_ptr<CppParser> mParser;
     PProjectModelNode mRootNode;
 
     QHash<ProjectModelNodeType, PProjectModelNode> mSpecialNodes;

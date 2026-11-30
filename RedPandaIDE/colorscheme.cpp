@@ -689,61 +689,6 @@ bool ColorManager::saveScheme(const QString &name)
     return true;
 }
 
-void ColorManager::updateStatementColors(std::shared_ptr<QHash<StatementKind, std::shared_ptr<ColorSchemeItem> > > statementColors, const QString &schemeName)
-{
-    PColorSchemeItem item;
-    item = getItem(schemeName, SYNS_AttrFunction);
-    if (item) {
-        statementColors->insert(StatementKind::Function,item);
-        statementColors->insert(StatementKind::Constructor,item);
-        statementColors->insert(StatementKind::Destructor,item);
-    }
-    item = getItem(schemeName, SYNS_AttrClass);
-    if (item) {
-        statementColors->insert(StatementKind::Class,item);
-        statementColors->insert(StatementKind::Typedef,item);
-        statementColors->insert(StatementKind::Alias,item);
-    }
-    item = getItem(schemeName, SYNS_AttrIdentifier);
-    if (item) {
-        statementColors->insert(StatementKind::EnumType,item);
-        statementColors->insert(StatementKind::EnumClassType,item);
-    }
-    item = getItem(schemeName, SYNS_AttrVariable);
-    if (item) {
-        statementColors->insert(StatementKind::Variable,item);
-    }
-    item = getItem(schemeName, SYNS_AttrLocalVariable);
-    if (item) {
-        statementColors->insert(StatementKind::LocalVariable,item);
-        statementColors->insert(StatementKind::Parameter,item);
-    }
-    item = getItem(schemeName, SYNS_AttrGlobalVariable);
-    if (item) {
-        statementColors->insert(StatementKind::GlobalVariable,item);
-    }
-    item = getItem(schemeName, SYNS_AttrPreprocessor);
-    if (item) {
-        statementColors->insert(StatementKind::Preprocessor,item);
-        statementColors->insert(StatementKind::Enum,item);
-    }
-    item = getItem(schemeName, SYNS_AttrReservedWord);
-    if (item) {
-        statementColors->insert(StatementKind::Keyword,item);
-        statementColors->insert(StatementKind::UserCodeSnippet,item);
-        statementColors->insert(StatementKind::KeywordType,item);
-    }
-    item = getItem(schemeName, SYNS_AttrReserveWord_Type);
-    if (item) {
-        statementColors->insert(StatementKind::KeywordType,item);
-    }
-    item = getItem(schemeName, SYNS_AttrString);
-    if (item) {
-        statementColors->insert(StatementKind::Namespace,item);
-        statementColors->insert(StatementKind::NamespaceAlias,item);
-    }
-}
-
 QString ColorManager::generateFullPathname(const QString &name, bool isBundled, bool isCustomed)
 {
     QString filename = generateFilename(name,isCustomed);

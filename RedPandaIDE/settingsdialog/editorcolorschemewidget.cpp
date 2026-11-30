@@ -32,7 +32,6 @@ EditorColorSchemeWidget::EditorColorSchemeWidget(const QString& name, const QStr
     ui(new Ui::EditorColorSchemeWidget)
 {
     ui->setupUi(this);
-    mStatementColors = std::make_shared<QHash<StatementKind, std::shared_ptr<ColorSchemeItem> >>();
 
     mItemDelegate = new ColorSchemeItemDelegate(this);
     ui->cbScheme->setItemDelegate(mItemDelegate);
@@ -264,9 +263,7 @@ void EditorColorSchemeWidget::onItemSelectionChanged()
 
 void EditorColorSchemeWidget::onSettingChanged()
 {
-    pColorManager->updateStatementColors(mStatementColors,ui->cbScheme->currentText());
     ui->editDemo->applyColorScheme(ui->cbScheme->currentText());
-    ui->editDemo->setStatementColors(mStatementColors);
 }
 
 void EditorColorSchemeWidget::onForegroundChanged()

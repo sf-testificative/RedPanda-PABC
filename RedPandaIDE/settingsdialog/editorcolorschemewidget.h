@@ -74,7 +74,6 @@ private:
     QSet<QString> mModifiedSchemes;
     QMenu mMenu;
     QStyledItemDelegate *mItemDelegate;
-    std::shared_ptr<QHash<StatementKind, std::shared_ptr<ColorSchemeItem> > > mStatementColors;
 
     // SettingsWidget interface
 protected:
