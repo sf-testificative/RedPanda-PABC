@@ -18,6 +18,7 @@
 #include "settingsdialog.h"
 #include "ui_settingsdialog.h"
 #include "settingswidget.h"
+#include "compilerdebugwidget.h"
 #include "editorgeneralwidget.h"
 #include "editorfontwidget.h"
 #include "editorclipboardwidget.h"
@@ -145,6 +146,9 @@ PSettingsDialog SettingsDialog::optionDialog()
             &EnvironmentFoldersWidget::shouldQuitApp,
             dialog.get(),
             &SettingsDialog::closeAndQuit);
+    dialog->addWidget(widget);
+
+    widget = new compilerdebugwidget(tr("General"), tr("Compiler"));
     dialog->addWidget(widget);
 
     widget = new EditorGeneralWidget(tr("General"),tr("Editor"));

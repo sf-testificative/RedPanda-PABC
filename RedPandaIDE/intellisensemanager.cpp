@@ -3,6 +3,7 @@
 #include <QJsonObject>
 #include <QCoreApplication>
 #include <QJsonArray>
+#include <QFileInfo>
 #include <zmq.hpp>
 #include "qsynedit/qsynedit.h"
 #include "editor.h"

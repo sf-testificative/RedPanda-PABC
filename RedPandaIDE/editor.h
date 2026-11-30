@@ -249,7 +249,6 @@ private slots:
 private:
     void resolveAutoDetectEncodingOption();
     bool isBraceChar(QChar ch);
-    bool shouldOpenInReadonly();
     QChar getCurrentChar();
     bool handleSymbolCompletion(QChar key);
     bool handleParentheseCompletion();

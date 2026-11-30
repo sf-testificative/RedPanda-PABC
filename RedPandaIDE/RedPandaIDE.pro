@@ -141,6 +141,7 @@ SOURCES += \
     project.cpp \
     projectoptions.cpp \
     projecttemplate.cpp \
+    settingsdialog/compilerdebugwidget.cpp \
     settingsdialog/debuggeneralwidget.cpp \
     settingsdialog/editorautosavewidget.cpp \
     settingsdialog/environmentfolderswidget.cpp \
@@ -239,6 +240,7 @@ HEADERS += \
     project.h \
     projectoptions.h \
     projecttemplate.h \
+    settingsdialog/compilerdebugwidget.h \
     settingsdialog/debuggeneralwidget.h \
     settingsdialog/editorautosavewidget.h \
     settingsdialog/environmentfolderswidget.h \
@@ -310,6 +312,7 @@ HEADERS += \
     widgets/signalmessagedialog.h
 
 FORMS += \
+    settingsdialog/compilerdebugwidget.ui \
     settingsdialog/debuggeneralwidget.ui \
     settingsdialog/editorautosavewidget.ui \
     settingsdialog/environmentfolderswidget.ui \

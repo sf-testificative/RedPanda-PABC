@@ -116,11 +116,6 @@ Editor::Editor(QWidget *parent, const QString& filename,
     }
     resolveAutoDetectEncodingOption();
 
-    if (shouldOpenInReadonly()) {
-        this->setModified(false);
-        setReadOnly(true);
-    }
-
     mCompletionPopup = pMainWindow->completionPopup();
 
     applySettings();
@@ -377,7 +372,7 @@ bool Editor::saveAs(const QString &name, bool fromProject){
                            saveFilters.join(";;"));
         dialog.selectNameFilter(selectedFileFilter);
         //dialog.setDefaultSuffix(defaultExt);
-        dialog.selectFile(mFilename);
+        dialog.selectFile(QFileInfo(mFilename).absoluteFilePath());
         dialog.setFileMode(QFileDialog::AnyFile);
         dialog.setAcceptMode(QFileDialog::AcceptSave);
 
@@ -406,7 +401,12 @@ bool Editor::saveAs(const QString &name, bool fromProject){
         QDir::setCurrent(extractFileDir(newName));
     }
 
-    if (pMainWindow->editorList()->getOpenedEditorByFilename(newName)) {
+    if (newName.isEmpty())
+        return false;
+    newName = QFileInfo(newName).absoluteFilePath();
+
+    Editor* openedEditor = pMainWindow->editorList()->getOpenedEditorByFilename(newName);
+    if (openedEditor && openedEditor != this) {
         QMessageBox::critical(pMainWindow,tr("Error"),
                               tr("File %1 already opened!").arg(newName));
         return false;
@@ -464,10 +464,6 @@ bool Editor::saveAs(const QString &name, bool fromProject){
     if (pSettings->editor().syntaxCheckWhenSave())
         checkSyntaxInBack();
 
-
-    if (!shouldOpenInReadonly()) {
-        setReadOnly(false);
-    }
     updateCaption();
 
     emit renamed(oldName, newName , firstSave);
@@ -1558,6 +1554,63 @@ void Editor::onAutoBackupTimer()
     saveAutoBackup();
 }
 
+void Editor::initAutoBackup()
+{
+    if (!inTab())
+        return;
+    cleanAutoBackup();
+    if (!pSettings->editor().enableEditTempBackup())
+        return;
+    if (readOnly())
+        return;
+    QFileInfo fileInfo(mFilename);
+    if (fileInfo.isAbsolute()) {
+        mBackupFile=new QFile(extractFileDir(mFilename)
+                              +QDir::separator()
+                              +extractFileName(mFilename)+QString(".%1.editbackup").arg(QDateTime::currentSecsSinceEpoch()));
+        if (mBackupFile->open(QFile::Truncate|QFile::WriteOnly)) {
+            saveAutoBackup();
+        } else {
+            cleanAutoBackup();
+        }
+    } else {
+        mBackupFile=new QFile(
+                    includeTrailingPathDelimiter(QDir::currentPath())
+                    +mFilename
+                    +QString(".%1.editbackup").arg(QDateTime::currentSecsSinceEpoch()));
+        if (!mBackupFile->open(QFile::Truncate|QFile::WriteOnly)) {
+            mBackupFile->setParent(nullptr);
+            delete mBackupFile;
+            mBackupFile=nullptr;
+        }
+    }
+    if (mBackupFile) {
+        mAutoBackupTimer.start();
+    }
+}
+
+void Editor::saveAutoBackup()
+{
+    if (mBackupFile) {
+        mBackupFile->reset();
+        mBackupTime=QDateTime::currentDateTime();
+        mBackupFile->write(text().toUtf8());
+        mBackupFile->flush();
+        //qDebug()<<mBackupTime<<mBackupFile->size()<<mBackupFile->fileName();
+    }
+}
+
+void Editor::cleanAutoBackup()
+{
+    mAutoBackupTimer.stop();
+    if (mBackupFile) {
+        mBackupFile->close();
+        mBackupFile->remove();
+        delete mBackupFile;
+        mBackupFile=nullptr;
+    }
+}
+
 void Editor::onTooltipTimer()
 {
     if (mHoverModifiedLine != -1)
@@ -1726,13 +1779,6 @@ bool Editor::isBraceChar(QChar ch)
     default:
         return false;
     }
-}
-
-bool Editor::shouldOpenInReadonly()
-{
-    if (mProject && mProject->findUnit(mFilename))
-        return false;
-    return pSettings->editor().readOnlySytemHeader();
 }
 
 void Editor::resetBookmarks()
@@ -2552,6 +2598,246 @@ void Editor::exportAsHTML(const QString &htmlFilename)
     }
     exporter.exportAll(document());
     exporter.saveToFile(htmlFilename);
+}
+
+QString getWordAtPosition(QSynedit::QSynEdit *editor, const QSynedit::BufferCoord &p, QSynedit::BufferCoord &pWordBegin, QSynedit::BufferCoord &pWordEnd, Editor::WordPurpose purpose)
+{
+    QString result = "";
+    QString s;
+    if ((p.line<1) || (p.line>editor->lineCount())) {
+        pWordBegin = p;
+        pWordEnd = p;
+        return "";
+    }
+
+    s = editor->lineText(p.line);
+    int len = s.length();
+
+    int wordBegin = p.ch - 1 - 1; //BufferCoord::Char starts with 1
+    int wordEnd = p.ch - 1 - 1;
+
+    // Copy forward until end of word
+    if (purpose == Editor::WordPurpose::wpEvaluation
+            || purpose == Editor::WordPurpose::wpInformation) {
+        while (wordEnd + 1 < len) {
+            if ((purpose == Editor::WordPurpose::wpEvaluation)
+                    && (s[wordEnd + 1] == '[')) {
+                if (!findComplement(s, '[', ']', wordEnd, 1))
+                    break;
+            } else if (editor->isIdentChar(s[wordEnd + 1])) {
+                wordEnd++;
+            } else
+                break;
+        }
+    }
+
+
+    // Copy backward until % .
+    if (purpose == Editor::WordPurpose::wpATTASMKeywords) {
+        while ((wordBegin >= 0) && (wordBegin < len)) {
+           if (editor->isIdentChar(s[wordBegin]))
+               wordBegin--;
+           else if (s[wordBegin] == '%') {
+               wordBegin--;
+               break;
+           } else if (s[wordBegin] == '.') {
+                   wordBegin--;
+                   break;
+           } else
+               break;
+        }
+    }
+
+    if (purpose == Editor::WordPurpose::wpKeywords) {
+        while ((wordBegin >= 0) && (wordBegin < len)) {
+           if (editor->isIdentChar(s[wordBegin])) {
+               wordBegin--;
+           } else if (s[wordBegin] == '.') {
+               wordBegin--;
+           } else
+               break;
+        }
+    }
+
+    // Copy backward until #
+    if (purpose == Editor::WordPurpose::wpDirective) {
+        while ((wordBegin >= 0) && (wordBegin < len)) {
+           if (editor->isIdentChar(s[wordBegin]))
+               wordBegin--;
+           else if (s[wordBegin] == '#') {
+               wordBegin--;
+               break;
+           } else
+               break;
+        }
+    }
+
+    // Copy backward until @
+    if (purpose == Editor::WordPurpose::wpJavadoc) {
+        while ((wordBegin >= 0) && (wordBegin < len)) {
+           if (editor->isIdentChar(s[wordBegin]))
+               wordBegin--;
+           else if (s[wordBegin] == '@') {
+               wordBegin--;
+               break;
+           } else
+               break;
+        }
+    }
+
+    // Copy backward until begin of path
+    if (purpose == Editor::WordPurpose::wpHeaderCompletion) {
+        while ((wordBegin >= 0) && (wordBegin < len)) {
+            if (editor->isIdentChar(s[wordBegin])) {
+                wordBegin--;
+            } else if (s[wordBegin] == '.'
+                    || s[wordBegin] == '+') {
+                wordBegin--;
+            } else if (s[wordBegin] == '/'
+                     || s[wordBegin] == '\\') {
+                wordBegin--;
+                break;
+            } else
+                break;
+        }
+    }
+
+    if (purpose == Editor::WordPurpose::wpHeaderCompletionStart) {
+        while ((wordBegin >= 0) && (wordBegin < len)) {
+            if (s[wordBegin] == '"'
+                    || s[wordBegin] == '<') {
+                wordBegin--;
+                break;
+            } else if (s[wordBegin] == '/'
+                         || s[wordBegin] == '\\'
+                         || s[wordBegin] == '.') {
+                    wordBegin--;
+            } else  if (editor->isIdentChar(s[wordBegin]))
+                wordBegin--;
+            else
+                break;
+        }
+    }
+
+//        && ( wordBegin < len)
+    // Copy backward until begin of word
+    if (purpose == Editor::WordPurpose::wpCompletion
+            || purpose == Editor::WordPurpose::wpEvaluation
+            || purpose == Editor::WordPurpose::wpInformation) {
+        while ((wordBegin >= 0) && (wordBegin<len)) {
+            if (s[wordBegin] == ']') {
+                if (!findComplement(s, ']', '[', wordBegin, -1))
+                    break;
+                else
+                    wordBegin--; // step over mathing [
+            } else if (editor->isIdentChar(s[wordBegin])) {
+                wordBegin--;
+            } else if (s[wordBegin] == '.'
+                       || s[wordBegin] == ':'
+                       || s[wordBegin] == '~') { // allow destructor signs
+                wordBegin--;
+            } else if (
+                       (s[wordBegin] == '>')
+                       && (wordBegin+2<len)
+                       && (s[wordBegin+1]==':')
+                       && (s[wordBegin+2]==':')
+                       ) { // allow template
+                if (!findComplement(s, '>', '<', wordBegin, -1))
+                    break;
+                else
+                    wordBegin--; // step over >
+            } else if ((wordBegin-1 >= 0)
+                       && (s[wordBegin - 1] == '-')
+                       && (s[wordBegin] == '>')) {
+                wordBegin-=2;
+            } else if ((wordBegin-1 >= 0)
+                   && (s[wordBegin - 1] == ':')
+                   && (s[wordBegin] == ':')) {
+                wordBegin-=2;
+            } else if ((wordBegin > 0)
+                       && (s[wordBegin] == ')')) {
+                if (!findComplement(s, ')', '(', wordBegin, -1))
+                    break;
+                else
+                    wordBegin--; // step over mathing (
+            } else
+                break;
+        }
+    }
+
+    // Get end result
+    result = s.mid(wordBegin+1, wordEnd - wordBegin);
+    pWordBegin.line = p.line;
+    pWordBegin.ch = wordBegin+1;
+    pWordEnd.line = p.line;
+    pWordEnd.ch = wordEnd;
+
+    // last line still have part of word
+    if (!result.isEmpty()
+            && (
+                result[0] == '.'
+                || result[0] == '-')
+            && (purpose == Editor::WordPurpose::wpCompletion
+                || purpose == Editor::WordPurpose::wpEvaluation
+                || purpose == Editor::WordPurpose::wpInformation)) {
+        int i = wordBegin;
+        int line=p.line;
+        while (line>=1) {
+            while (i>=0) {
+                if (s[i] == ' '
+                        || s[i] == '\t')
+                    i--;
+                else
+                    break;
+            }
+            if (i<0) {
+                line--;
+                if (line>=1) {
+                    s=editor->lineText(line);
+                    i=s.length();
+                    continue;
+                } else
+                    break;
+            } else {
+                QSynedit::BufferCoord highlightPos;
+                QSynedit::BufferCoord pDummy;
+                highlightPos.line = line;
+                highlightPos.ch = i+1;
+                result = getWordAtPosition(editor, highlightPos,pWordBegin,pDummy,purpose)+result;
+                break;
+            }
+        }
+    }
+
+    // Strip function parameters
+    int paramBegin,paramEnd;
+    while (true) {
+        paramBegin = result.indexOf('(');
+        if (paramBegin > 0) {
+            paramEnd = paramBegin;
+            if ((paramBegin==0)
+                    && findComplement(result, '(', ')', paramEnd, 1)
+                    && (paramEnd = result.length()-1) ) {
+                //remove the enclosing parenthese pair
+                result = result.mid(1,result.length()-2);
+                continue;
+            } else {
+                paramEnd = paramBegin;
+              if (findComplement(result, '(', ')', paramEnd, 1)) {
+                  result.remove(paramBegin, paramEnd - paramBegin + 1);
+              } else
+                  break;
+            }
+        } else
+            break;
+    }
+
+    paramBegin = 0;
+    while ((paramBegin < result.length()) && (result[paramBegin] == '*')) {
+        paramBegin++;
+    }
+    result.remove(0,paramBegin);
+    return result;
 }
 
 void Editor::showCompletion(const QString& preWord,bool autoComplete, CodeCompletionType type)

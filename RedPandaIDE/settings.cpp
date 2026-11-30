@@ -535,16 +535,6 @@ void Settings::Editor::setSyntaxCheckWhenLineChanged(bool syntaxCheckWhenLineCha
     mSyntaxCheckWhenLineChanged = syntaxCheckWhenLineChanged;
 }
 
-bool Settings::Editor::readOnlySytemHeader() const
-{
-    return mReadOnlySytemHeader;
-}
-
-void Settings::Editor::setReadOnlySytemHeader(bool newReadOnlySytemHeader)
-{
-    mReadOnlySytemHeader = newReadOnlySytemHeader;
-}
-
 bool Settings::Editor::enableAutoSave() const
 {
     return mEnableAutoSave;
@@ -1341,7 +1331,6 @@ void Settings::Editor::doSave()
 
     //misc
     saveValue("default_encoding",mDefaultEncoding);
-    saveValue("readonly_system_header",mReadOnlySytemHeader);
     saveValue("auto_load_last_files",mAutoLoadLastFiles);
     saveValue("auto_detect_file_encoding",mAutoDetectFileEncoding);
     saveValue("auto_format_when_saved", mAutoFormatWhenSaved);
@@ -1490,7 +1479,6 @@ void Settings::Editor::doLoad()
                 intValue("auto_save_strategy",AutoSaveStrategy::assOverwrite));
 
     //misc
-    mReadOnlySytemHeader = boolValue("readonly_system_header",true);
     mAutoLoadLastFiles = boolValue("auto_load_last_files",true);
     bool useUTF8ByDefault = boolValue("use_utf8_by_default",false);
     if (useUTF8ByDefault)

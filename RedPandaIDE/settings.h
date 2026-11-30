@@ -275,9 +275,6 @@ public:
         bool syntaxCheckWhenLineChanged() const;
         void setSyntaxCheckWhenLineChanged(bool syntaxCheckWhenLineChanged);
 
-        bool readOnlySytemHeader() const;
-        void setReadOnlySytemHeader(bool newReadOnlySytemHeader);
-
         bool autoLoadLastFiles() const;
         void setAutoLoadLastFiles(bool newAutoLoadLastFiles);
 
@@ -491,7 +488,6 @@ public:
         //Misc
         QByteArray mDefaultEncoding;
         bool mAutoDetectFileEncoding;
-        bool mReadOnlySytemHeader;
         bool mAutoLoadLastFiles;
         bool mAutoFormatWhenSaved;
         bool mRemoveTrailingSpacesWhenSaved;
