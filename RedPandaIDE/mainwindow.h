@@ -551,7 +551,6 @@ private slots:
 
     void on_actionProject_options_triggered();
 
-    void on_actionNew_Project_triggered();
 
     void on_actionSaveAll_triggered();
 

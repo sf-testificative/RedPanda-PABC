@@ -62,7 +62,6 @@
 #include "widgets/filenameeditdelegate.h"
 #include "project.h"
 #include "projecttemplate.h"
-#include "widgets/newprojectdialog.h"
 #include <qt_utils/charsetinfo.h>
 #include "widgets/aboutdialog.h"
 #include "shortcutmanager.h"
@@ -229,7 +228,6 @@ MainWindow::MainWindow(QWidget *parent)
     mMenuNew->setTitle(tr("New"));
     mMenuNew->addAction(ui->actionNew);
     mMenuNew->addAction(ui->actionNew_Text_File);
-    // mMenuNew->addAction(ui->actionNew_Project);
     // mMenuNew->addAction(ui->actionNew_Template);
 
     ui->menuFile->insertMenu(ui->actionOpen,mMenuNew);
@@ -433,7 +431,6 @@ MainWindow::MainWindow(QWidget *parent)
     ui->actionNew->setData(mMenuNew->title());
     ui->actionNew_Text_File->setData(mMenuNew->title());
     // ui->actionNew_GAS_File->setData(mMenuNew->title());
-    // ui->actionNew_Project->setData(mMenuNew->title());
 
     ui->actionRemove_Watch->setData(tr("Debug"));
     ui->actionRemove_All_Watches->setData(tr("Debug"));
@@ -1528,14 +1525,7 @@ void MainWindow::openFiles(const QStringList &files)
             e->activate();
         }
     });
-    //Check if there is a project file in the list and open it
-    for (const QString& file:files) {
-        if (getFileType(file)==FileType::Project) {
-            openProject(file);
-            return;
-        }
-    }
-    //Didn't find a project? Open all files
+    // .dev project files are ignored; open every other file
     for (int i=0;i<files.length()-1;i++) {
         openFile(files[i],false);
     }
@@ -1547,6 +1537,9 @@ void MainWindow::openFiles(const QStringList &files)
 Editor* MainWindow::openFile(QString filename, bool activate, QTabWidget* page)
 {
     if (!fileExists(filename))
+        return nullptr;
+    // .dev project files are ignored
+    if (getFileType(filename)==FileType::Project)
         return nullptr;
 
     QFileInfo info=QFileInfo(filename);
@@ -1598,98 +1591,10 @@ Editor* MainWindow::openFile(QString filename, bool activate, QTabWidget* page)
     return nullptr;
 }
 
-void MainWindow::openProject(QString filename, bool openFiles)
+void MainWindow::openProject(QString /*filename*/, bool /*openFiles*/)
 {
-    mOpeningProject=true;
-    auto action=finally([this]{
-        mOpeningProject=false;
-    });
-    if (!fileExists(filename)) {
-        return;
-    }
-    QFileInfo info=QFileInfo(filename);
-    if (info.isAbsolute())
-        filename = info.absoluteFilePath();
-    Editor* oldEditor=nullptr;
-    if (mProject) {
-        if (mProject->filename() == filename)
-            return;
-        ProjectAlreadyOpenDialog dlg;
-        if (dlg.exec()!=QDialog::Accepted)
-            return;
-        if (dlg.openType()==ProjectAlreadyOpenDialog::OpenType::ThisWindow) {
-            closeProject(false);
-        } else {
-            QProcess process;
-            process.setProgram(QApplication::instance()->applicationFilePath());
-            process.setWorkingDirectory(QDir::currentPath());
-            QStringList args;
-            args.append("-ns");
-            args.append(filename);
-            process.setArguments(args);
-            process.startDetached();
-            return;
-        }
-
-    } else {
-        if (mEditorList->pageCount()==1) {
-            oldEditor = mEditorList->getEditor(0);
-            if (!oldEditor->isNew() || oldEditor->modified()) {
-                oldEditor = nullptr;
-            }
-        }
-    }
-    //ui->tabProject->setVisible(true);
-    //stretchExplorerPanel(true);
-    if (openFiles)
-        ui->tabExplorer->setCurrentWidget(ui->tabProject);
-
-    mProject = Project::load(filename,mEditorList,&mFileSystemWatcher);
-    updateProjectView();
-    ui->projectView->expand(
-                mProjectProxyModel->mapFromSource(
-                    mProject->model()->rootIndex()));
-    //mVisitHistoryManager->removeProject(filename);
-
-//  // if project manager isn't open then open it
-//  if not devData.ShowLeftPages then
-//    actProjectManager.Execute;
-        //checkForDllProfiling();
-
-    mBookmarkModel->setIsForProject(true);
-    mBookmarkModel->loadProjectBookmarks(
-                changeFileExt(mProject->filename(), PROJECT_BOOKMARKS_EXT),
-                mProject->directory());
-    mDebugger->setIsForProject(true);
-    mDebugger->loadForProject(
-                changeFileExt(mProject->filename(), PROJECT_DEBUG_EXT),
-                mProject->directory());
-    mTodoModel.setIsForProject(true);
-    if (pSettings->editor().parseTodos())
-        mTodoParser->parseFiles(mProject->unitFiles());
-
-    if (openFiles) {
-        PProjectUnit unit = mProject->doAutoOpen();
-        setProjectViewCurrentUnit(unit);
-    }
-
-    //update editor's inproject flag
-    foreach (PProjectUnit unit, mProject->unitList()) {
-        Editor* e = mEditorList->getOpenedEditorByFilename(unit->fileName());
-        mProject->associateEditorToUnit(e,unit);
-        if (e)
-            e->resetBookmarks();
-    }
-
-    Editor * e = mEditorList->getEditor();
-    if (e) {
-        checkSyntaxInBack(e);
-    }
-    updateAppTitle();
-    if (oldEditor)
-        mEditorList->closeEditor(oldEditor);
-    setupSlotsForProject();
-    //updateForEncodingInfo();
+    // .dev projects are not supported for now; the project engine is kept
+    // as a skeleton for future PascalABC.NET projects.
 }
 
 void MainWindow::changeOptions(const QString &widgetName, const QString &groupName)
@@ -1772,7 +1677,6 @@ void MainWindow::updateActionIcons()
     ui->EditorTabsRight->setIconSize(iconSize);
 
     ui->actionNew->setIcon(pIconsManager->getIcon(IconsManager::ACTION_FILE_NEW));
-    ui->actionNew_Project->setIcon(pIconsManager->getIcon(IconsManager::ACTION_PROJECT_NEW));
     ui->actionOpen->setIcon(pIconsManager->getIcon(IconsManager::ACTION_FILE_OPEN));
     ui->actionOpen_Folder->setIcon(pIconsManager->getIcon(IconsManager::ACTION_FILE_OPEN_FOLDER));
     ui->actionSave->setIcon(pIconsManager->getIcon(IconsManager::ACTION_FILE_SAVE));
@@ -5883,115 +5787,6 @@ void MainWindow::on_actionProject_options_triggered()
     dialog->exec();
 //    if (oldCompilerSet != mProject->options().compilerSet)
 //        ui->actionRebuild->trigger();
-}
-
-
-void MainWindow::on_actionNew_Project_triggered()
-{
-    NewProjectDialog dialog;
-    if (dialog.exec() == QDialog::Accepted) {
-        if (dialog.useAsDefaultProjectDir()) {
-            pSettings->dirs().setProjectDir(dialog.getLocation());
-            pSettings->dirs().save();
-        }
-        // Take care of the currently opened project
-        QString s;
-        if (mProject) {
-            if (mProject->name().isEmpty())
-                s = mProject->filename();
-            else
-                s = mProject->name();
-
-            // Ask if the user wants to close the current one. If not, abort
-            if (QMessageBox::question(this,
-                                     tr("New project"),
-                                     tr("Close %1 and start new project?").arg(s),
-                                     QMessageBox::Yes | QMessageBox::No,
-                                     QMessageBox::Yes)==QMessageBox::Yes) {
-                closeProject(false);
-            } else
-                return;
-        }
-
-        //Create the project folder
-        QString location = includeTrailingPathDelimiter(dialog.getLocation())+dialog.getProjectName();
-        QDir dir(location);
-        if (!dir.exists()) {
-            if (QMessageBox::question(this,
-                                      tr("Folder not exist"),
-                                      tr("Folder '%1' doesn't exist. Create it now?").arg(location),
-                                      QMessageBox::Yes | QMessageBox::No,
-                                      QMessageBox::Yes) != QMessageBox::Yes) {
-                return;
-            }
-            if (!dir.mkpath(location)) {
-                QMessageBox::critical(this,
-                                      tr("Can't create folder"),
-                                      tr("Failed to create folder '%1'.").arg(location),
-                                      QMessageBox::Yes);
-                return;
-            }
-        }
-
-        QDir projectDir = QDir(location);
-        if (!projectDir.isEmpty()) {
-            if (QMessageBox::question(
-                        nullptr,
-                        tr("Folder Not Empty"),
-                        tr("The project folder is not empty, existing files may be overwritten.")
-                        + "<br/><br/>"
-                        +tr("Do you want to proceed?"),
-                        QMessageBox::Yes | QMessageBox::No,
-                        QMessageBox::No
-                        ) == QMessageBox::No) {
-                return;
-            }
-        }
-        s = includeTrailingPathDelimiter(location)
-                + dialog.getProjectName() + "." + DEV_PROJECT_EXT;
-
-        if (fileExists(s)) {
-            QString saveName = QFileDialog::getSaveFileName(
-                        this,
-                        tr("Save new project as"),
-                        location,
-                        tr("Red Panda C++ project file (*.dev)"));
-            if (!saveName.isEmpty()) {
-                s = saveName;
-            }
-        }
-
-        mProject = Project::create(s,dialog.getProjectName(),
-                                             mEditorList,
-                                             &mFileSystemWatcher,
-                                   dialog.getTemplate());
-        if (!mProject) {
-            QMessageBox::critical(this,
-                                  tr("New project fail"),
-                                  tr("Can't assign project template"),
-                                  QMessageBox::Ok);
-            return;
-        }
-        mProject->saveAll();
-        updateProjectView();
-        Editor* editor = mEditorList->getEditor();
-        if (editor) {
-            PProjectUnit unit=mProject->findUnit(editor);
-            if (unit) {
-                QModelIndex index=mProject->model()->getNodeIndex(unit->node().get());
-                index = mProjectProxyModel->mapFromSource(index);
-                ui->projectView->expand(index);
-                ui->projectView->setCurrentIndex(index);
-            }
-        }
-        if (pSettings->editor().parseTodos())
-            mTodoParser->parseFiles(mProject->unitFiles());
-        if (pSettings->ui().showProject())
-            ui->tabExplorer->setCurrentWidget(ui->tabProject);
-        setupSlotsForProject();
-    }
-    pSettings->ui().setNewProjectDialogWidth(dialog.width());
-    pSettings->ui().setNewProjectDialogHeight(dialog.height());
 }
 
 

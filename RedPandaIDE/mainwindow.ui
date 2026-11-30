@@ -337,7 +337,6 @@
    <addaction name="menuView"/>
    <addaction name="menuSearch"/>
    <addaction name="menuCode"/>
-   <addaction name="menuProject"/>
    <addaction name="menuExecute"/>
    <addaction name="menuTools"/>
    <addaction name="menuWindow"/>
@@ -2490,11 +2489,6 @@
   <action name="actionProject_options">
    <property name="text">
     <string>Project options</string>
-   </property>
-  </action>
-  <action name="actionNew_Project">
-   <property name="text">
-    <string>New Project...</string>
    </property>
   </action>
   <action name="actionProject_New_File">

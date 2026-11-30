@@ -30,7 +30,6 @@ SystemConsts::SystemConsts(): mDefaultFileFilters()
 #else
     addDefaultFileFilter(QObject::tr("All files"),"*");
 #endif
-    addDefaultFileFilter(QObject::tr("Dev C++ Project files"),"*.dev");
     addDefaultFileFilter(QObject::tr("C files"),"*.c");
     addDefaultFileFilter(QObject::tr("C++ files"),"*.cpp *.cc *.cxx");
     addDefaultFileFilter(QObject::tr("Header files"),"*.h *.hh *.hpp");
@@ -63,7 +62,6 @@ SystemConsts::SystemConsts(): mDefaultFileFilters()
     mDefaultFileNameFilters.append("*.out");
     mDefaultFileNameFilters.append("*.dat");
     mDefaultFileNameFilters.append("*.md");
-    mDefaultFileNameFilters.append("*.dev");
     mDefaultFileNameFilters.append("*.s");
     mDefaultFileNameFilters.append("*.ini");
     mDefaultFileNameFilters.append("*.S");
@@ -76,17 +74,17 @@ const QStringList &SystemConsts::defaultFileFilters() const noexcept
 
 QString SystemConsts::defaultPasFileFilter() const noexcept
 {
-    return mDefaultFileFilters[7]; // PascalABC.NET files
+    return mDefaultFileFilters[6]; // PascalABC.NET files
 }
 
 QString SystemConsts::defaultCFileFilter() const noexcept
 {
-    return mDefaultFileFilters[2];
+    return mDefaultFileFilters[1];
 }
 
 QString SystemConsts::defaultCPPFileFilter() const noexcept
 {
-    return mDefaultFileFilters[3];
+    return mDefaultFileFilters[2];
 }
 
 QString SystemConsts::defaultAllFileFilter() const noexcept
