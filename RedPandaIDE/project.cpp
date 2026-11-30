@@ -1373,7 +1373,7 @@ void Project::buildPrivateResource()
     rcFile.replace(' ','_');
 
     QStringList contents;
-    contents.append("/* THIS FILE WILL BE OVERWRITTEN BY Red Panda C++ */");
+    contents.append("/* THIS FILE WILL BE OVERWRITTEN BY Red Panda PABC */");
     contents.append("/* DO NOT EDIT! */");
     contents.append("");
 
@@ -1547,7 +1547,7 @@ void Project::buildPrivateResource()
     def = def.toUpper();
     if (def.front().isDigit())
         def = "PROJECT_"+def;
-    contents.append("/* THIS FILE WILL BE OVERWRITTEN BY Red Panda C++ */");
+    contents.append("/* THIS FILE WILL BE OVERWRITTEN BY Red Panda PABC */");
     contents.append("/* DO NOT EDIT ! */");
     contents.append("");
     contents.append("#ifndef " + def);
@@ -1934,7 +1934,7 @@ void Project::loadOptions(SimpleIni& ini)
             mOptions.version = 3;
             QMessageBox::information(nullptr,
                                      tr("Settings need update"),
-                                     tr("The compiler settings format of Red Panda C++ has changed.")
+                                     tr("The project settings format of Red Panda PABC has changed.")
                                      +"<BR /><BR />"
                                      +tr("Please update your settings at Project >> Project Options >> Compiler and save your project."),
                                      QMessageBox::Ok);
@@ -2074,7 +2074,7 @@ void Project::loadOptions(SimpleIni& ini)
         mOptions.versionInfo.companyName = fromByteArray(ini.GetValue("VersionInfo", "CompanyName", ""));
         mOptions.versionInfo.fileVersion = fromByteArray(ini.GetValue("VersionInfo", "FileVersion", "0.1"));
         mOptions.versionInfo.fileDescription = fromByteArray(ini.GetValue("VersionInfo", "FileDescription",
-          toByteArray(tr("Developed using the Red Panda C++ IDE"))));
+          toByteArray(tr("Developed using the Red Panda PABC IDE"))));
         mOptions.versionInfo.internalName = fromByteArray(ini.GetValue("VersionInfo", "InternalName", ""));
         mOptions.versionInfo.legalCopyright = fromByteArray(ini.GetValue("VersionInfo", "LegalCopyright", ""));
         mOptions.versionInfo.legalTrademarks = fromByteArray(ini.GetValue("VersionInfo", "LegalTrademarks", ""));

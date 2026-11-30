@@ -159,12 +159,6 @@ Editor::Editor(QWidget *parent, const QString& filename,
         FileType fileType = getFileType(filename);
         QString fileTemplate;
         switch (fileType) {
-        case FileType::CSource:
-            fileTemplate = pMainWindow->codeSnippetManager()->newCFileTemplate();
-            break;
-        case FileType::CppSource:
-            fileTemplate = pMainWindow->codeSnippetManager()->newCppFileTemplate();
-            break;
         case FileType::GAS:
             fileTemplate = pMainWindow->codeSnippetManager()->newGASFileTemplate();
             break;
@@ -459,9 +453,7 @@ bool Editor::saveAs(const QString &name, bool fromProject){
     }
     setSyntaxer(newSyntaxer);
 
-    if (!newSyntaxer || newSyntaxer->language() != QSynedit::ProgrammingLanguage::CPP) {
-        mSyntaxIssues.clear();
-    }
+    mSyntaxIssues.clear();
     applyColorScheme(pSettings->editor().colorScheme());
 
     if (!inProject()) {
@@ -522,9 +514,7 @@ void Editor::setFilename(const QString &newName)
     }
     setSyntaxer(newSyntaxer);
 
-    if (!newSyntaxer || newSyntaxer->language() != QSynedit::ProgrammingLanguage::CPP) {
-        mSyntaxIssues.clear();
-    }
+    mSyntaxIssues.clear();
     applyColorScheme(pSettings->editor().colorScheme());
 
     if (!inProject()) {
@@ -1511,10 +1501,7 @@ void Editor::onGutterClicked(Qt::MouseButton button, int , int , int line)
 {
     if (button == Qt::LeftButton) {
         FileType fileType=getFileType(mFilename);
-        if (fileType==FileType::CSource
-                || fileType==FileType::CHeader
-                || fileType==FileType::CppSource
-                || fileType==FileType::CppHeader
+        if (fileType==FileType::Pas
                 || fileType==FileType::GAS
                 )
             toggleBreakpoint(line);

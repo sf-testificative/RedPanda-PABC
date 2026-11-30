@@ -10,7 +10,7 @@ msvc {
 DEFINES -= UNICODE
 
 isEmpty(APP_NAME) {
-    APP_NAME = RedPandaCPP
+    APP_NAME = RedPandaPABC
 }
 
 SOURCES += \

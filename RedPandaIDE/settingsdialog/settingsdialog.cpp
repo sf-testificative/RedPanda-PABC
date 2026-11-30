@@ -18,20 +18,11 @@
 #include "settingsdialog.h"
 #include "ui_settingsdialog.h"
 #include "settingswidget.h"
-#include "compilersetoptionwidget.h"
-#include "compilerdebugwidget.h"
 #include "editorgeneralwidget.h"
 #include "editorfontwidget.h"
 #include "editorclipboardwidget.h"
 #include "editorcolorschemewidget.h"
-#include "editorcodecompletionwidget.h"
-#include "editorsyntaxcheckwidget.h"
-#include "editorsymbolcompletionwidget.h"
-#include "editortooltipswidget.h"
 #include "editorautosavewidget.h"
-#include "editorsnippetwidget.h"
-#include "editorcustomctypekeywords.h"
-#include "editormiscwidget.h"
 #include "environmentappearancewidget.h"
 #include "environmentshortcutwidget.h"
 #include "environmentfolderswidget.h"
@@ -40,9 +31,6 @@
 #include "executorgeneralwidget.h"
 #include "executorproblemsetwidget.h"
 #include "debuggeneralwidget.h"
-#include "formattergeneralwidget.h"
-#include "formatterpathwidget.h"
-#include "languageasmgenerationwidget.h"
 #include "projectgeneralwidget.h"
 #include "projectfileswidget.h"
 #include "projectoutputwidget.h"
@@ -159,13 +147,6 @@ PSettingsDialog SettingsDialog::optionDialog()
             &SettingsDialog::closeAndQuit);
     dialog->addWidget(widget);
 
-    // widget = new CompilerSetOptionWidget(tr("Compiler Set"),tr("Compiler"));
-    // dialog->addWidget(widget);
-
-
-    widget = new compilerdebugwidget(tr("General"), tr("Compiler"));
-    dialog->addWidget(widget);
-
     widget = new EditorGeneralWidget(tr("General"),tr("Editor"));
     dialog->addWidget(widget);
 
@@ -178,49 +159,14 @@ PSettingsDialog SettingsDialog::optionDialog()
     widget = new EditorColorSchemeWidget(tr("Color"),tr("Editor"));
     dialog->addWidget(widget);
 
-    // widget = new EditorCodeCompletionWidget(tr("Code Completion"),tr("Editor"));
-    // dialog->addWidget(widget);
-
-    // widget = new EditorSymbolCompletionWidget(tr("Symbol Completion"),tr("Editor"));
-    // dialog->addWidget(widget);
-
-    // widget = new EditorSnippetWidget(tr("Snippet"),tr("Editor"));
-    // dialog->addWidget(widget);
-
-    // widget = new EditorSyntaxCheckWidget(tr("Auto Syntax Checking"),tr("Editor"));
-    // dialog->addWidget(widget);
-
-    // widget = new EditorTooltipsWidget(tr("Tooltips"),tr("Editor"));
-    // dialog->addWidget(widget);
-
     widget = new EditorAutoSaveWidget(tr("Auto save"),tr("Editor"));
     dialog->addWidget(widget);
 
-
-    // widget = new EditorMiscWidget(tr("Misc"),tr("Editor"));
-    // dialog->addWidget(widget);
-
-    // widget = new EditorCustomCTypeKeywordsWidget(tr("Custom C/C++ Keywords"),tr("Languages"));
-    // dialog->addWidget(widget);
-
-//    widget = new LanguageCFormatWidget(tr("C/C++ Format"),tr("Languages"));
-//    dialog->addWidget(widget);
-    // widget = new LanguageAsmGenerationWidget(tr("ASM Generation"),tr("Languages"));
-    // dialog->addWidget(widget);
 
     widget = new ExecutorGeneralWidget(tr("General"),tr("Program Runner"));
     dialog->addWidget(widget);
 
     // widget = new ExecutorProblemSetWidget(tr("Problem Set"),tr("Program Runner"));
-    // dialog->addWidget(widget);
-
-    // widget = new DebugGeneralWidget(tr("General"),tr("Debugger"));
-    // dialog->addWidget(widget);
-
-    // widget = new FormatterGeneralWidget(tr("General"),tr("Code Formatter"));
-    // dialog->addWidget(widget);
-
-    // widget = new FormatterPathWidget(tr("Program"),tr("Code Formatter"));
     // dialog->addWidget(widget);
 
     widget = new ToolsGeneralWidget(tr("General"),tr("Tools"));

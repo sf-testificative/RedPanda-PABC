@@ -32,16 +32,12 @@ CodeSnippetsManager::CodeSnippetsManager(QObject *parent) : QObject(parent)
 void CodeSnippetsManager::load()
 {
     loadSnippets();
-    mNewCppFileTemplate =  loadNewFileTemplate(DEV_NEWFILETEMPLATES_FILE);
-    mNewCFileTemplate =  loadNewFileTemplate(DEV_NEWCFILETEMPLATES_FILE);
     mNewGASFileTemplate =  loadNewFileTemplate(DEV_NEWGASFILETEMPLATES_FILE);
 }
 
 void CodeSnippetsManager::save()
 {
     saveSnippets();
-    saveNewFileTemplate(DEV_NEWFILETEMPLATES_FILE, mNewCppFileTemplate);
-    saveNewFileTemplate(DEV_NEWCFILETEMPLATES_FILE, mNewCFileTemplate);
     saveNewFileTemplate(DEV_NEWGASFILETEMPLATES_FILE, mNewGASFileTemplate);
 }
 
@@ -182,16 +178,6 @@ void CodeSnippetsManager::setNewGASFileTemplate(const QString &newContent)
     mNewGASFileTemplate = newContent;
 }
 
-QString CodeSnippetsManager::newCFileTemplate() const
-{
-    return mNewCFileTemplate;
-}
-
-void CodeSnippetsManager::setNewCFileTemplate(const QString &newContent)
-{
-    mNewCFileTemplate = newContent;
-}
-
 const QList<PCodeSnippet> &CodeSnippetsManager::snippets() const
 {
     return mSnippets;
@@ -200,16 +186,6 @@ const QList<PCodeSnippet> &CodeSnippetsManager::snippets() const
 void CodeSnippetsManager::setSnippets(const QList<PCodeSnippet> &newSnippets)
 {
     mSnippets = newSnippets;
-}
-
-const QString &CodeSnippetsManager::newCppFileTemplate() const
-{
-    return mNewCppFileTemplate;
-}
-
-void CodeSnippetsManager::setNewCppFileTemplate(const QString &content)
-{
-    mNewCppFileTemplate = content;
 }
 
 void CodeSnippetsModel::addSnippet(const QString &caption, const QString &prefix, const QString &code, const QString &description, int menuSection)

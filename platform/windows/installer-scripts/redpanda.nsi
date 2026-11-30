@@ -7,12 +7,12 @@
 !endif
 Unicode True
 
-!define APP_NAME_EN "Red Panda C++"
+!define APP_NAME_EN "Red Panda PABC"
 !define APP_NAME_ZH_CN "小熊猫C++"
 !define DISPLAY_NAME "$(StrAppName) ${APP_VERSION} (${ARCH})"
 
-!define INSTALL_NAME "RedPanda-Cpp"
-!define REGISTRY_PROGRAM_ID "RedPanda-C++"
+!define INSTALL_NAME "RedPandaPABC"
+!define REGISTRY_PROGRAM_ID "RedPanda-PABC"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${REGISTRY_PROGRAM_ID}"
 
 !define MULTIUSER_EXECUTIONLEVEL Highest
@@ -176,94 +176,16 @@ SectionEnd
 ####################################################################
 # File association
 SectionGroup "$(SectionAssocsName)" SectionAssocs
-Section "$(SectionAssocExtNameBegin) .dev $(SectionAssocExtNameEnd)"
+Section "$(SectionAssocExtNameBegin) .pas $(SectionAssocExtNameEnd)"
   SectionIn 1 3
 
   StrCpy $0 $INSTDIR\RedPandaIDE.exe
-  WriteRegStr ShCtx "Software\Classes\.dev" "" "DevCpp.dev"
-  WriteRegStr ShCtx "Software\Classes\DevCpp.dev" "" "$(StrAppName) $(StrProjectFile)"
-  WriteRegStr ShCtx "Software\Classes\DevCpp.dev\DefaultIcon" "" '$0,3'
-  WriteRegStr ShCtx "Software\Classes\DevCpp.dev\Shell\Open\Command" "" '$0 "%1"'
+  WriteRegStr ShCtx "Software\Classes\.pas" "" "RedPandaPABC.pas"
+  WriteRegStr ShCtx "Software\Classes\RedPandaPABC.pas" "" "PascalABC.NET $(StrSourceFile)"
+  WriteRegStr ShCtx "Software\Classes\RedPandaPABC.pas\DefaultIcon" "" '$0,0'
+  WriteRegStr ShCtx "Software\Classes\RedPandaPABC.pas\Shell\Open\Command" "" '$0 "%1"'
   ${NotifyShell_AssocChanged}
 SectionEnd
-
-Section "$(SectionAssocExtNameBegin) .c $(SectionAssocExtNameEnd)"
-  SectionIn 1 3
-
-  StrCpy $0 $INSTDIR\RedPandaIDE.exe
-  WriteRegStr ShCtx "Software\Classes\.c" "" "DevCpp.c"
-  WriteRegStr ShCtx "Software\Classes\DevCpp.c" "" "C $(StrSourceFile)"
-  WriteRegStr ShCtx "Software\Classes\DevCpp.c\DefaultIcon" "" '$0,4'
-  WriteRegStr ShCtx "Software\Classes\DevCpp.c\Shell\Open\Command" "" '$0 "%1"'
-  ${NotifyShell_AssocChanged}
-SectionEnd
-
-Section "$(SectionAssocExtNameBegin) .cpp $(SectionAssocExtNameEnd)"
-  SectionIn 1 3
-
-  StrCpy $0 $INSTDIR\RedPandaIDE.exe
-  WriteRegStr ShCtx "Software\Classes\.cpp" "" "DevCpp.cpp"
-  WriteRegStr ShCtx "Software\Classes\DevCpp.cpp" "" "C++ $(StrSourceFile)"
-  WriteRegStr ShCtx "Software\Classes\DevCpp.cpp\DefaultIcon" "" '$0,5'
-  WriteRegStr ShCtx "Software\Classes\DevCpp.cpp\Shell\Open\Command" "" '$0 "%1"'
-  ${NotifyShell_AssocChanged}
-SectionEnd
-
-Section "$(SectionAssocExtNameBegin) .cxx $(SectionAssocExtNameEnd)"
-  SectionIn 1 3
-
-  StrCpy $0 $INSTDIR\RedPandaIDE.exe
-  WriteRegStr ShCtx "Software\Classes\.cxx" "" "DevCpp.cxx"
-  WriteRegStr ShCtx "Software\Classes\DevCpp.cxx" "" "C++ $(StrSourceFile)"
-  WriteRegStr ShCtx "Software\Classes\DevCpp.cxx\DefaultIcon" "" '$0,5'
-  WriteRegStr ShCtx "Software\Classes\DevCpp.cxx\Shell\Open\Command" "" '$0 "%1"'
-  ${NotifyShell_AssocChanged}
-SectionEnd
-
-Section "$(SectionAssocExtNameBegin) .cc $(SectionAssocExtNameEnd)"
-  SectionIn 1 3
-
-  StrCpy $0 $INSTDIR\RedPandaIDE.exe
-  WriteRegStr ShCtx "Software\Classes\.cc" "" "DevCpp.cc"
-  WriteRegStr ShCtx "Software\Classes\DevCpp.cc" "" "C++ $(StrSourceFile)"
-  WriteRegStr ShCtx "Software\Classes\DevCpp.cc\DefaultIcon" "" '$0,5'
-  WriteRegStr ShCtx "Software\Classes\DevCpp.cc\Shell\Open\Command" "" '$0 "%1"'
-  ${NotifyShell_AssocChanged}
-SectionEnd
-
-Section "$(SectionAssocExtNameBegin) .hxx $(SectionAssocExtNameEnd)"
-  SectionIn 1 3
-
-  StrCpy $0 $INSTDIR\RedPandaIDE.exe
-  WriteRegStr ShCtx "Software\Classes\.hxx" "" "DevCpp.hxx"
-  WriteRegStr ShCtx "Software\Classes\DevCpp.hxx" "" "C++ $(StrHeaderFile)"
-  WriteRegStr ShCtx "Software\Classes\DevCpp.hxx\DefaultIcon" "" '$0,7'
-  WriteRegStr ShCtx "Software\Classes\DevCpp.hxx\Shell\Open\Command" "" '$0 "%1"'
-  ${NotifyShell_AssocChanged}
-SectionEnd
-
-Section "$(SectionAssocExtNameBegin) .h $(SectionAssocExtNameEnd)"
-  SectionIn 1 3
-
-  StrCpy $0 $INSTDIR\RedPandaIDE.exe
-  WriteRegStr ShCtx "Software\Classes\.h" "" "DevCpp.h"
-  WriteRegStr ShCtx "Software\Classes\DevCpp.h" "" "C $(StrHeaderFile)"
-  WriteRegStr ShCtx "Software\Classes\DevCpp.h\DefaultIcon" "" '$0,6'
-  WriteRegStr ShCtx "Software\Classes\DevCpp.h\Shell\Open\Command" "" '$0 "%1"'
-  ${NotifyShell_AssocChanged}
-SectionEnd
-
-Section "$(SectionAssocExtNameBegin) .hpp $(SectionAssocExtNameEnd)"
-  SectionIn 1 3
-
-  StrCpy $0 $INSTDIR\RedPandaIDE.exe
-  WriteRegStr ShCtx "Software\Classes\.hpp" "" "DevCpp.hpp"
-  WriteRegStr ShCtx "Software\Classes\DevCpp.hpp" "" "C++ $(StrHeaderFile)"
-  WriteRegStr ShCtx "Software\Classes\DevCpp.hpp\DefaultIcon" "" '$0,7'
-  WriteRegStr ShCtx "Software\Classes\DevCpp.hpp\Shell\Open\Command" "" '$0 "%1"'
-  ${NotifyShell_AssocChanged}
-SectionEnd
-
 SectionGroupEnd
 
 ####################################################################
@@ -434,14 +356,7 @@ Section "Uninstall"
   Delete "$DESKTOP\${APP_NAME_EN}.lnk"
   Delete "$DESKTOP\${APP_NAME_ZH_CN}.lnk"
 
-  DeleteRegKey ShCtx "Software\Classes\DevCpp.dev"
-  DeleteRegKey ShCtx "Software\Classes\DevCpp.c"
-  DeleteRegKey ShCtx "Software\Classes\DevCpp.cpp"
-  DeleteRegKey ShCtx "Software\Classes\DevCpp.cxx"
-  DeleteRegKey ShCtx "Software\Classes\DevCpp.cc"
-  DeleteRegKey ShCtx "Software\Classes\DevCpp.h"
-  DeleteRegKey ShCtx "Software\Classes\DevCpp.hpp"
-  DeleteRegKey ShCtx "Software\Classes\DevCpp.hxx"
+  DeleteRegKey ShCtx "Software\Classes\RedPandaPABC.pas"
   ${NotifyShell_AssocChanged}
 
   Delete "$INSTDIR\NEWS.md"
@@ -466,7 +381,7 @@ Section "Uninstall"
 
   ; Remove registry keys
   DeleteRegKey ShCtx "${UNINSTKEY}"
-  DeleteRegKey ShCtx "Software\RedPanda-C++"
+  DeleteRegKey ShCtx "Software\RedPanda-PABC"
 
   MessageBox MB_YESNO "$(MessageRemoveConfig)" /SD IDNO IDNO SkipRemoveConfig
   RMDir /r "$APPDATA\RedPandaIDE"

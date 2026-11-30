@@ -35,7 +35,6 @@
 #include "iconsmanager.h"
 #include <qt_utils/charsetinfo.h>
 #include "editorlist.h"
-#include "widgets/choosethemedialog.h"
 #include "thememanager.h"
 #include "utils/font.h"
 #include "problems/ojproblemset.h"
@@ -398,23 +397,6 @@ int main(int argc, char *argv[])
         if (firstRun) {
             //set theme
             setTheme("default");
-            // ChooseThemeDialog themeDialog;
-            // themeDialog.setFont(QFont(defaultUiFont(),11));
-            // themeDialog.exec();
-            // switch (themeDialog.theme()) {
-            // case ChooseThemeDialog::Theme::AutoFollowSystem:
-            //     setTheme("system");
-            //     break;
-            // case ChooseThemeDialog::Theme::Dark:
-            //     setTheme("dark");
-            //     break;
-            // case ChooseThemeDialog::Theme::Light:
-            //     setTheme("default");
-            //     break;
-            // default:
-            //     setTheme("default");
-            // }
-
             pSettings->editor().save();
 
             //auto detect git in path

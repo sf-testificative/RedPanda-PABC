@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
-  <mime-type type="text/x-devcpp-project">
-    <comment>Red Panda C++ project</comment>
-    <comment xml:lang="pt_BR">Projeto do Red Panda C++</comment>
-    <comment xml:lang="zh_CN">小熊猫C++ 项目</comment>
-    <comment xml:lang="zh_TW">小熊貓C++ 專案</comment>
+  <mime-type type="text/x-pascal">
+    <comment>PascalABC.NET source file</comment>
+    <comment xml:lang="ru">Исходный файл PascalABC.NET</comment>
+    <comment xml:lang="zh_CN">PascalABC.NET 源文件</comment>
     <sub-class-of type="text/plain"/>
-    <glob pattern="*.dev"/>
+    <glob pattern="*.pas"/>
   </mime-type>
 </mime-info>

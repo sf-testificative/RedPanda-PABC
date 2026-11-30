@@ -24,7 +24,7 @@
 NewProjectUnitDialog::NewProjectUnitDialog(QWidget *parent) :
     QDialog(parent),
     ui(new Ui::NewProjectUnitDialog),
-    mSuffix("cpp")
+    mSuffix("pas")
 {
     ui->setupUi(this);
     onUpdateIcons();

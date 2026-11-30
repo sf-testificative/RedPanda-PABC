@@ -585,9 +585,7 @@ private slots:
 
     void on_actionMove_To_Other_View_triggered();
 
-    void on_actionC_C_Reference_triggered();
 
-    void on_actionEGE_Manual_triggered();
 
     void on_tableBookmark_doubleClicked(const QModelIndex &index);
 
@@ -613,7 +611,6 @@ private slots:
 
     void onProblemRunAllCases();
 
-    void on_actionC_Reference_triggered();
 
     void onRemoveProblemCases();
 

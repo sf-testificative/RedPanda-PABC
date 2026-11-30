@@ -73,22 +73,6 @@ private:
     QStandardItemModel model;
     bool mAppShouldQuit;
 
-//    CompilerSetOptionWidget *pCompilerSetOptionWidget;
-//    CompilerAutolinkWidget *pCompilerAutolinkWidget;
-//    EditorGeneralWidget *pEditorGeneralWidget;
-//    EditorFontWidget *pEditorFontWidget;
-//    EditorClipboardWidget *pEditorClipboardWidget;
-//    EditorColorSchemeWidget *pEditorColorSchemeWidget;
-//    EnvironmentAppearanceWidget *pEnvironmentAppearanceWidget;
-//    EditorSymbolCompletionWidget *pEditorSymbolCompletionWidget;
-//    EditorCodeCompletionWidget *pEditorCodeCompletionWidget;
-//    EditorSyntaxCheckWidget *pEditorSyntaxCheckWidget;
-//    EditorAutoSaveWidget *pEditorAutoSaveWidget;
-//    EditorMiscWidget *pEditorMiscWidget;
-//    ExecutorGeneralWidget  *pExecutorGeneralWidget;
-//    DebugGeneralWidget *pDebugGeneralWidget;
-//    FormatterGeneralWidget  *pFormatterGeneralWidget;
-
 
     // QWidget interface
 protected:

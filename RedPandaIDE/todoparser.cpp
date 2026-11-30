@@ -102,24 +102,23 @@ TodoThread::TodoThread(const QStringList &files, QObject *parent): QThread(paren
 
 void TodoThread::parseFile()
 {
-    QSynedit::PSyntaxer syntaxer = syntaxerManager.getSyntaxer(QSynedit::ProgrammingLanguage::CPP);
     emit parseStarted();
-    doParseFile(mFilename,syntaxer);
+    doParseFile(mFilename);
     emit parseFinished();
 }
 
 void TodoThread::parseFiles()
 {
-    QSynedit::PSyntaxer highlighter = syntaxerManager.getSyntaxer(QSynedit::ProgrammingLanguage::CPP);
     emit parseStarted();
     foreach(const QString& filename,mFiles) {
-        doParseFile(filename,highlighter);
+        doParseFile(filename);
     }
     emit parseFinished();
 }
 
-void TodoThread::doParseFile(const QString &filename, QSynedit::PSyntaxer syntaxer)
+void TodoThread::doParseFile(const QString &filename)
 {
+    QSynedit::PSyntaxer syntaxer = syntaxerManager.getSyntaxer(filename);
     emit parsingFile(filename);
     QStringList lines;
     if (!pMainWindow->editorList()->getContentFromOpenedEditor(filename,lines)) {

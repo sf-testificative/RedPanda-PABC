@@ -545,16 +545,6 @@ void Settings::Editor::setReadOnlySytemHeader(bool newReadOnlySytemHeader)
     mReadOnlySytemHeader = newReadOnlySytemHeader;
 }
 
-bool Settings::Editor::defaultFileCpp() const
-{
-    return mDefaultFileCpp;
-}
-
-void Settings::Editor::setDefaultFileCpp(bool newDefaultFileCpp)
-{
-    mDefaultFileCpp = newDefaultFileCpp;
-}
-
 bool Settings::Editor::enableAutoSave() const
 {
     return mEnableAutoSave;
@@ -583,16 +573,6 @@ AutoSaveStrategy Settings::Editor::autoSaveStrategy() const
 void Settings::Editor::setAutoSaveStrategy(AutoSaveStrategy newAutoSaveStrategy)
 {
     mAutoSaveStrategy = newAutoSaveStrategy;
-}
-
-bool Settings::Editor::enableAutolink() const
-{
-    return mEnableAutolink;
-}
-
-void Settings::Editor::setEnableAutolink(bool newEnableAutolink)
-{
-    mEnableAutolink = newEnableAutolink;
 }
 
 const QColor &Settings::Editor::rightEdgeLineColor() const
@@ -728,26 +708,6 @@ bool Settings::Editor::parseTodos() const
 void Settings::Editor::setParseTodos(bool newParseTodos)
 {
     mParseTodos = newParseTodos;
-}
-
-const QStringList &Settings::Editor::customCTypeKeywords() const
-{
-    return mCustomCTypeKeywords;
-}
-
-void Settings::Editor::setCustomCTypeKeywords(const QStringList &newCustomTypeKeywords)
-{
-    mCustomCTypeKeywords = newCustomTypeKeywords;
-}
-
-bool Settings::Editor::enableCustomCTypeKeywords() const
-{
-    return mEnableCustomCTypeKeywords;
-}
-
-void Settings::Editor::setEnableCustomCTypeKeywords(bool newEnableCustomCTypeKeywords)
-{
-    mEnableCustomCTypeKeywords = newEnableCustomCTypeKeywords;
 }
 
 bool Settings::Editor::removeTrailingSpacesWhenSaved() const
@@ -1379,21 +1339,14 @@ void Settings::Editor::doSave()
     saveValue("auto_save_target",mAutoSaveTarget);
     saveValue("auto_save_strategy",mAutoSaveStrategy);
 
-    //auto link
-    saveValue("enable_autolink",mEnableAutolink);
-
     //misc
     saveValue("default_encoding",mDefaultEncoding);
     saveValue("readonly_system_header",mReadOnlySytemHeader);
     saveValue("auto_load_last_files",mAutoLoadLastFiles);
-    saveValue("default_file_cpp",mDefaultFileCpp);
     saveValue("auto_detect_file_encoding",mAutoDetectFileEncoding);
     saveValue("auto_format_when_saved", mAutoFormatWhenSaved);
     saveValue("remove_trailing_spaces_when_saved",mRemoveTrailingSpacesWhenSaved);
     saveValue("parse_todos",mParseTodos);
-
-    saveValue("custom_c_type_keywords", mCustomCTypeKeywords);
-    saveValue("enable_custom_c_type_keywords",mEnableCustomCTypeKeywords);
 
     //tooltips
     saveValue("enable_tooltips",mEnableTooltips);
@@ -1536,13 +1489,9 @@ void Settings::Editor::doLoad()
     mAutoSaveStrategy = static_cast<enum AutoSaveStrategy>(
                 intValue("auto_save_strategy",AutoSaveStrategy::assOverwrite));
 
-    //auto link
-    mEnableAutolink = boolValue("enable_autolink",true);
-
     //misc
     mReadOnlySytemHeader = boolValue("readonly_system_header",true);
     mAutoLoadLastFiles = boolValue("auto_load_last_files",true);
-    mDefaultFileCpp = boolValue("default_file_cpp",true);
     bool useUTF8ByDefault = boolValue("use_utf8_by_default",false);
     if (useUTF8ByDefault)
         mDefaultEncoding = ENCODING_UTF8;
@@ -1552,9 +1501,6 @@ void Settings::Editor::doLoad()
     mAutoFormatWhenSaved = boolValue("auto_format_when_saved", false);
     mRemoveTrailingSpacesWhenSaved = boolValue("remove_trailing_spaces_when_saved",false);
     mParseTodos = boolValue("parse_todos",true);
-
-    mCustomCTypeKeywords = stringListValue("custom_c_type_keywords");
-    mEnableCustomCTypeKeywords = boolValue("enable_custom_c_type_keywords",false);
 
     //tooltips
     mEnableTooltips = boolValue("enable_tooltips",true);

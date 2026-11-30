@@ -74,12 +74,6 @@ public:
 
     void setSnippets(const QList<PCodeSnippet> &newSnippets);
 
-    const QString &newCppFileTemplate() const;
-    void setNewCppFileTemplate(const QString &newContent);
-
-    QString newCFileTemplate() const;
-    void setNewCFileTemplate(const QString &newContent);
-
     QString newGASFileTemplate() const;
     void setNewGASFileTemplate(const QString &newContent);
 
@@ -92,8 +86,6 @@ private:
 
 private:
     QList<PCodeSnippet> mSnippets;
-    QString mNewCppFileTemplate; //C++ file template
-    QString mNewCFileTemplate;
     QString mNewGASFileTemplate;
 };
 

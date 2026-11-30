@@ -73,7 +73,6 @@
 #include "problems/freeprojectsetformat.h"
 #include "widgets/ojproblempropertywidget.h"
 #include "iconsmanager.h"
-#include "widgets/newheaderdialog.h"
 
 #include "compiler/externalcompilermanager.h"
 
@@ -411,7 +410,6 @@ MainWindow::MainWindow(QWidget *parent)
         ui->actionIA_32_Assembly_Language_Reference_Manual->setVisible(false);
         ui->actionx86_Assembly_Language_Reference_Manual->setVisible(false);
 #endif
-    ui->actionEGE_Manual->setVisible(pSettings->environment().language()=="zh_CN");
     ui->actionOI_Wiki->setVisible(pSettings->environment().language()=="zh_CN");
     ui->actionTurtle_Graphics_Manual->setVisible(pSettings->environment().language()=="zh_CN");
     ui->actionDocument->setVisible(pSettings->environment().language()=="zh_CN");
@@ -3334,7 +3332,7 @@ void MainWindow::onLstProblemSetContextMenu(const QPoint &pos)
                         this,
                         tr("Select Answer Source File"),
                         QString(),
-                        tr("C/C++ Source Files (*.c *.cpp *.cc *.cxx)"),
+                        tr("PascalABC.NET files (*.pas)"),
                         nullptr);
             if (!filename.isEmpty()) {
                 QDir::setCurrent(extractFileDir(filename));
@@ -4079,10 +4077,7 @@ void MainWindow::onEditorContextMenu(const QPoint& pos)
     if (!editor)
         return;
     FileType fileType=getFileType(editor->filename());
-    bool canDebug = (fileType==FileType::CSource
-            || fileType==FileType::CHeader
-            || fileType==FileType::CppSource
-            || fileType==FileType::CppHeader
+    bool canDebug = (fileType==FileType::Pas
             || fileType==FileType::GAS
             );
     QMenu menu(this);
@@ -4514,10 +4509,7 @@ void MainWindow::on_actionNew_triggered()
                                   tr("Do you want to add the new file to the project?"),
                                   QMessageBox::Yes | QMessageBox::No,
                                   QMessageBox::Yes) == QMessageBox::Yes) {
-            if (mProject->options().isCpp)
-                newProjectUnitFile("cpp");
-            else
-                newProjectUnitFile("c");
+            newProjectUnitFile("pas");
             return;
         }
     }
@@ -6067,25 +6059,12 @@ void MainWindow::newProjectUnitFile(const QString& suffix)
         if (!suffix.isEmpty()) {
             newProjectUnitDialog.setSuffix(suffix);
         } else {
-            if (modelTypeNode == mProject->rootNode()) {
-                if (mProject->options().isCpp)
-                    newProjectUnitDialog.setSuffix("cpp");
-                else
-                    newProjectUnitDialog.setSuffix("c");
+            if (modelTypeNode == mProject->rootNode()
+                    || modelTypeNode->folderNodeType == ProjectModelNodeType::DUMMY_HEADERS_FOLDER
+                    || modelTypeNode->folderNodeType == ProjectModelNodeType::DUMMY_SOURCES_FOLDER) {
+                newProjectUnitDialog.setSuffix("pas");
             } else {
-                switch (modelTypeNode->folderNodeType) {
-                case ProjectModelNodeType::DUMMY_HEADERS_FOLDER:
-                    newProjectUnitDialog.setSuffix("h");
-                    break;
-                case ProjectModelNodeType::DUMMY_SOURCES_FOLDER:
-                    if (mProject->options().isCpp)
-                        newProjectUnitDialog.setSuffix("cpp");
-                    else
-                        newProjectUnitDialog.setSuffix("c");
-                    break;
-                default:
-                    newProjectUnitDialog.setSuffix("txt");
-                }
+                newProjectUnitDialog.setSuffix("txt");
             }
         }
         QString folder = mProject->fileSystemNodeFolderPath(pNode);
@@ -6103,10 +6082,7 @@ void MainWindow::newProjectUnitFile(const QString& suffix)
             if (!suffix.isEmpty()) {
                 newFileName += "." + suffix;
             } else {
-                if (mProject->options().isCpp)
-                    newFileName += ".cpp";
-                else
-                    newFileName += ".c";
+                newFileName += ".pas";
             }
         } while (QDir(mProject->directory()).exists(newFileName));
         newFileName = QInputDialog::getText(
@@ -6695,7 +6671,7 @@ void MainWindow::on_btnReplace_clicked()
             pEditor = std::make_shared<Editor>(nullptr);
             editor = pEditor.get();
             QByteArray encoding;
-            editor->setSyntaxer(syntaxerManager.getSyntaxer(QSynedit::ProgrammingLanguage::CPP));
+            editor->setSyntaxer(syntaxerManager.getSyntaxer(file->filename));
             try {
                 editor->document()->loadFromFile(file->filename,ENCODING_AUTO_DETECT,encoding);
             } catch(FileError e) {
@@ -6818,33 +6794,6 @@ void MainWindow::on_actionMove_To_Other_View_triggered()
     }
 }
 
-
-void MainWindow::on_actionC_C_Reference_triggered()
-{
-    QFileInfo fileInfo(includeTrailingPathDelimiter(pSettings->dirs().appDir())+
-                       QString("cppreference-%1.chm").arg(pSettings->environment().language()));
-    if (fileInfo.exists()) {
-        QDesktopServices::openUrl(QUrl::fromLocalFile(fileInfo.absoluteFilePath()));
-        return;
-    }
-    fileInfo=QFileInfo(includeTrailingPathDelimiter(pSettings->dirs().appDir())+
-                       QString("cppreference.chm"));
-    if (fileInfo.exists()) {
-        QDesktopServices::openUrl(QUrl::fromLocalFile(fileInfo.absoluteFilePath()));
-        return;
-    }
-    if (pSettings->environment().language()=="zh_CN") {
-        QDesktopServices::openUrl(QUrl("https://zh.cppreference.com/w/cpp"));
-    } else {
-        QDesktopServices::openUrl(QUrl("https://en.cppreference.com/w/cpp"));
-    }
-}
-
-
-void MainWindow::on_actionEGE_Manual_triggered()
-{
-    QDesktopServices::openUrl(QUrl("https://xege.org/ege-open-source"));
-}
 
 const PBookmarkModel &MainWindow::bookmarkModel() const
 {
@@ -7122,28 +7071,6 @@ void MainWindow::onProblemRunAllCases()
     showHideMessagesTab(ui->tabProblem,ui->actionProblem);
     applyCurrentProblemCaseChanges();
     runExecutable(RunType::ProblemCases);
-}
-
-
-void MainWindow::on_actionC_Reference_triggered()
-{
-    QFileInfo fileInfo(includeTrailingPathDelimiter(pSettings->dirs().appDir())+
-                       QString("cppreference-%1.chm").arg(pSettings->environment().language()));
-    if (fileInfo.exists()) {
-        QDesktopServices::openUrl(QUrl::fromLocalFile(fileInfo.absoluteFilePath()));
-        return;
-    }
-    fileInfo=QFileInfo(includeTrailingPathDelimiter(pSettings->dirs().appDir())+
-                       QString("cppreference.chm"));
-    if (fileInfo.exists()) {
-        QDesktopServices::openUrl(QUrl::fromLocalFile(fileInfo.absoluteFilePath()));
-        return;
-    }
-    if (pSettings->environment().language()=="zh_CN") {
-        QDesktopServices::openUrl(QUrl("https://zh.cppreference.com/w/c"));
-    } else {
-        QDesktopServices::openUrl(QUrl("https://en.cppreference.com/w/c"));
-    }
 }
 
 

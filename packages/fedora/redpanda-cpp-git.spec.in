@@ -36,9 +36,9 @@ make INSTALL_ROOT="%{buildroot}" install
 
 %files
 /usr/bin/RedPandaIDE
-/usr/libexec/RedPandaCPP/*
-/usr/share/RedPandaCPP/*
-/usr/share/doc/RedPandaCPP/*
+/usr/libexec/RedPandaPABC/*
+/usr/share/RedPandaPABC/*
+/usr/share/doc/RedPandaPABC/*
 /usr/share/applications/RedPandaIDE.desktop
 /usr/share/icons/hicolor/scalable/apps/redpandaide.svg
 /usr/share/mime/packages/redpandaide.xml

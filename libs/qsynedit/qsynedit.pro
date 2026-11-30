@@ -35,7 +35,6 @@ msvc {
 SOURCES += qsynedit/codefolding.cpp \
     qsynedit/constants.cpp \
     qsynedit/document.cpp \
-    qsynedit/formatter/cppformatter.cpp \
     qsynedit/formatter/formatter.cpp \
     qsynedit/keystrokes.cpp \
     qsynedit/miscprocs.cpp \
@@ -50,7 +49,6 @@ SOURCES += qsynedit/codefolding.cpp \
     qsynedit/searcher/basicsearcher.cpp \
     qsynedit/searcher/regexsearcher.cpp \
     qsynedit/syntaxer/asm.cpp \
-    qsynedit/syntaxer/cpp.cpp \
     qsynedit/syntaxer/glsl.cpp \
     qsynedit/syntaxer/lua.cpp \
     qsynedit/syntaxer/pas.cpp \
@@ -63,7 +61,6 @@ HEADERS += \
     qsynedit/codefolding.h \
     qsynedit/constants.h \
     qsynedit/document.h \
-    qsynedit/formatter/cppformatter.h \
     qsynedit/formatter/formatter.h \
     qsynedit/keystrokes.h \
     qsynedit/miscprocs.h \
@@ -79,7 +76,6 @@ HEADERS += \
     qsynedit/searcher/basicsearcher.h \
     qsynedit/searcher/regexsearcher.h \
     qsynedit/syntaxer/asm.h \
-    qsynedit/syntaxer/cpp.h \
     qsynedit/syntaxer/glsl.h \
     qsynedit/syntaxer/lua.h \
     qsynedit/syntaxer/pas.h \

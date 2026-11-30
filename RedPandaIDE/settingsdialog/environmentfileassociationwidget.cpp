@@ -28,14 +28,7 @@ EnvironmentFileAssociationWidget::EnvironmentFileAssociationWidget(const QString
     ui(new Ui::EnvironmentFileAssociationWidget)
 {
     ui->setupUi(this);
-    mModel.addItem("C Source File","c",1);
-    mModel.addItem("C++ Source File","cpp",2);
-    mModel.addItem("C++ Source File","cxx",2);
-    mModel.addItem("C++ Source File","cc",2);
-    mModel.addItem("C/C++ Header File","h",3);
-    mModel.addItem("C++ Header File","hpp",4);
-    mModel.addItem("C++ Header File","hxx",4);
-    mModel.addItem("Red Panda C++ Project File","dev",5);
+    mModel.addItem("PascalABC.NET Source File","pas",1);
     QItemSelectionModel* m = ui->lstFileTypes->selectionModel();
     ui->lstFileTypes->setModel(&mModel);
     delete m;

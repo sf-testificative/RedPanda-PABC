@@ -17,14 +17,12 @@
 #include "syntaxermanager.h"
 #include <QFileInfo>
 #include <QObject>
-#include "qsynedit/syntaxer/cpp.h"
 #include "qsynedit/syntaxer/asm.h"
 #include "qsynedit/syntaxer/glsl.h"
 #include "qsynedit/syntaxer/lua.h"
 #include "qsynedit/syntaxer/pas.h"
 #include "qsynedit/syntaxer/makefile.h"
 #include "qsynedit/syntaxer/textfile.h"
-#include "qsynedit/formatter/cppformatter.h"
 
 #include "colorscheme.h"
 
@@ -38,8 +36,6 @@ SyntaxerManager::SyntaxerManager()
 QSynedit::PSyntaxer SyntaxerManager::getSyntaxer(QSynedit::ProgrammingLanguage language) const
 {
     switch(language) {
-    case QSynedit::ProgrammingLanguage::CPP:
-        return std::make_shared<QSynedit::CppSyntaxer>();
     case QSynedit::ProgrammingLanguage::Assembly:
         return std::make_shared<QSynedit::ASMSyntaxer>();
     case QSynedit::ProgrammingLanguage::ATTAssembly:
@@ -76,8 +72,6 @@ QSynedit::PSyntaxer SyntaxerManager::getSyntaxer(const QString &filename) const
 QSynedit::PFormatter SyntaxerManager::getFormatter(QSynedit::ProgrammingLanguage language) const
 {
     switch(language) {
-    case QSynedit::ProgrammingLanguage::CPP:
-        return std::make_shared<QSynedit::CppFormatter>();
     default:
         return QSynedit::PFormatter();
     }
@@ -93,13 +87,7 @@ QSynedit::ProgrammingLanguage SyntaxerManager::getLanguage(const QString &filena
     QFileInfo info(filename);
     QString suffix = info.suffix();
     QString basename = info.baseName();
-    if (suffix == "c" || suffix == "cpp" || suffix == "cxx"
-            || suffix == "cc" || suffix == "h" || suffix == "hpp"
-            || suffix == "hxx" || suffix == "hh" || suffix == "C"
-            || suffix == "CPP" || suffix =="H" || suffix == "c++"
-            || suffix == "h++") {
-        return QSynedit::ProgrammingLanguage::CPP;
-    } else if (suffix == "vs" || suffix == "fs" || suffix == "frag") {
+    if (suffix == "vs" || suffix == "fs" || suffix == "frag") {
         return QSynedit::ProgrammingLanguage::GLSL;
     } else if (suffix == "asm") {
         return QSynedit::ProgrammingLanguage::Assembly;

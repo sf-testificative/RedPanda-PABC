@@ -35,14 +35,14 @@ EditorAutoSaveWidget::~EditorAutoSaveWidget()
 void EditorAutoSaveWidget::onAutoSaveStrategyChanged()
 {
     if (ui->rbOverwrite->isChecked()) {
-        ui->lblFilename->setText(tr("Demo file name: ") + "main.cpp");
+        ui->lblFilename->setText(tr("Demo file name: ") + "main.pas");
     } else if (ui->rbAppendUNIXTimestamp->isChecked()) {
         ui->lblFilename->setText(tr("Demo file name: ") +
-                                 QString("main.%1.cpp").arg(QDateTime::currentSecsSinceEpoch()));
+                                 QString("main.%1.pas").arg(QDateTime::currentSecsSinceEpoch()));
     } else if (ui->rbAppendFormattedTimestamp->isChecked()) {
         QDateTime time = QDateTime::currentDateTime();
         ui->lblFilename->setText(tr("Demo file name: ") +
-                                 QString("main.%1.cpp").arg(time.toString("yyyy.MM.dd.hh.mm.ss")));
+                                 QString("main.%1.pas").arg(time.toString("yyyy.MM.dd.hh.mm.ss")));
     }
 }
 

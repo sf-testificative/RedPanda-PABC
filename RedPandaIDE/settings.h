@@ -281,9 +281,6 @@ public:
         bool autoLoadLastFiles() const;
         void setAutoLoadLastFiles(bool newAutoLoadLastFiles);
 
-        bool defaultFileCpp() const;
-        void setDefaultFileCpp(bool newDefaultFileCpp);
-
         bool enableAutoSave() const;
         void setEnableAutoSave(bool newEnableAutoSave);
 
@@ -295,9 +292,6 @@ public:
 
         AutoSaveStrategy autoSaveStrategy() const;
         void setAutoSaveStrategy(AutoSaveStrategy newAutoSaveStrategy);
-
-        bool enableAutolink() const;
-        void setEnableAutolink(bool newEnableAutolink);
 
         bool showRightEdgeLine() const;
         void setShowRightEdgeLine(bool newShowRightMarginLine);
@@ -358,12 +352,6 @@ public:
 
         bool parseTodos() const;
         void setParseTodos(bool newParseTodos);
-
-        const QStringList &customCTypeKeywords() const;
-        void setCustomCTypeKeywords(const QStringList &newCustomTypeKeywords);
-
-        bool enableCustomCTypeKeywords() const;
-        void setEnableCustomCTypeKeywords(bool newEnableCustomCTypeKeywords);
 
         bool removeTrailingSpacesWhenSaved() const;
         void setRemoveTrailingSpacesWhenSaved(bool newRemoveTrailingSpacesWhenSaved);
@@ -500,22 +488,14 @@ public:
         enum AutoSaveTarget mAutoSaveTarget;
         enum AutoSaveStrategy mAutoSaveStrategy;
 
-        //auto link
-        bool mEnableAutolink;
-
         //Misc
         QByteArray mDefaultEncoding;
         bool mAutoDetectFileEncoding;
         bool mReadOnlySytemHeader;
         bool mAutoLoadLastFiles;
-        bool mDefaultFileCpp;
         bool mAutoFormatWhenSaved;
         bool mRemoveTrailingSpacesWhenSaved;
         bool mParseTodos;
-
-        QStringList mCustomCTypeKeywords;
-        bool mEnableCustomCTypeKeywords;
-
 
         //hints tooltip
         int mTipsDelay;

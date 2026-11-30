@@ -70,11 +70,11 @@ local record env
         appDir: function (): string
 
         -- returns the libexec directory of Red Panda C++
-        -- e.g. "/usr/libexec/RedPandaCPP", "C:/Program Files/RedPanda-Cpp"
+        -- e.g. "/usr/libexec/RedPandaPABC", "C:/Program Files/RedPanda-Cpp"
         appLibexecDir: function (): string
 
         -- returns the resource directory of Red Panda C++
-        -- e.g. "/usr/share/RedPandaCPP", "C:/Program Files/RedPanda-Cpp"
+        -- e.g. "/usr/share/RedPandaPABC", "C:/Program Files/RedPanda-Cpp"
         appResourceDir: function (): string
 
         -- returns the architecture of the OS, name following `QSysInfo`

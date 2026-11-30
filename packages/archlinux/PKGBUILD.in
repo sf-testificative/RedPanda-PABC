@@ -37,7 +37,7 @@ build() {
 }
 
 package() {
-    local _libexecdir="$pkgdir/usr/lib/RedPandaCPP"
+    local _libexecdir="$pkgdir/usr/lib/RedPandaPABC"
     install -Dm644 "compiler_hint.lua" "$_libexecdir/compiler_hint.lua"
 
     cd redpanda-build

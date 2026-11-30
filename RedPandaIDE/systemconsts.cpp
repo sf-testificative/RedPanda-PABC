@@ -30,12 +30,9 @@ SystemConsts::SystemConsts(): mDefaultFileFilters()
 #else
     addDefaultFileFilter(QObject::tr("All files"),"*");
 #endif
-    addDefaultFileFilter(QObject::tr("C files"),"*.c");
-    addDefaultFileFilter(QObject::tr("C++ files"),"*.cpp *.cc *.cxx");
-    addDefaultFileFilter(QObject::tr("Header files"),"*.h *.hh *.hpp");
+    addDefaultFileFilter(QObject::tr("PascalABC.NET files"),"*.pas");
     addDefaultFileFilter(QObject::tr("GAS files"),"*.s *.S");
     addDefaultFileFilter(QObject::tr("Lua files"),"*.lua");
-    addDefaultFileFilter(QObject::tr("PascalABC.NET files"),"*.pas");
 
     addFileFilter(mIconFileFilters, QObject::tr("Icon files"), "*.ico");
 
@@ -45,15 +42,9 @@ SystemConsts::SystemConsts(): mDefaultFileFilters()
     mCodecNames.append(ENCODING_UTF8_BOM);
     mCodecNames.append(availableEncodings());
 
-    mDefaultFileNameFilters.append("*.c");
-    mDefaultFileNameFilters.append("*.cpp");
-    mDefaultFileNameFilters.append("*.cc");
-    mDefaultFileNameFilters.append("*.C");
-    mDefaultFileNameFilters.append("*.cxx");
-    mDefaultFileNameFilters.append("*.cxx");
-    mDefaultFileNameFilters.append("*.h");
-    mDefaultFileNameFilters.append("*.hpp");
-    mDefaultFileNameFilters.append("*.hxx");
+    mDefaultFileNameFilters.append("*.pas");
+    mDefaultFileNameFilters.append("*.lua");
+    mDefaultFileNameFilters.append("*.asm");
     mDefaultFileNameFilters.append(".gitignore");
     mDefaultFileNameFilters.append("*.vs");
     mDefaultFileNameFilters.append("*.fs");
@@ -74,17 +65,7 @@ const QStringList &SystemConsts::defaultFileFilters() const noexcept
 
 QString SystemConsts::defaultPasFileFilter() const noexcept
 {
-    return mDefaultFileFilters[6]; // PascalABC.NET files
-}
-
-QString SystemConsts::defaultCFileFilter() const noexcept
-{
-    return mDefaultFileFilters[1];
-}
-
-QString SystemConsts::defaultCPPFileFilter() const noexcept
-{
-    return mDefaultFileFilters[2];
+    return mDefaultFileFilters[1]; // PascalABC.NET files
 }
 
 QString SystemConsts::defaultAllFileFilter() const noexcept

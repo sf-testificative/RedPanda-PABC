@@ -15,7 +15,7 @@ CONFIG += embed_translations
 # uncomment the following line to enable Lua-based add-on support
 # CONFIG += ENABLE_LUA_ADDON
 
-APP_NAME = RedPandaCPP
+APP_NAME = RedPandaPABC
 
 include(../version.inc)
 
@@ -141,23 +141,13 @@ SOURCES += \
     project.cpp \
     projectoptions.cpp \
     projecttemplate.cpp \
-    settingsdialog/compilerdebugwidget.cpp \
     settingsdialog/debuggeneralwidget.cpp \
     settingsdialog/editorautosavewidget.cpp \
-    settingsdialog/editorcodecompletionwidget.cpp \
-    settingsdialog/editorcustomctypekeywords.cpp \
-    settingsdialog/editormiscwidget.cpp \
-    settingsdialog/editorsnippetwidget.cpp \
-    settingsdialog/editortooltipswidget.cpp \
     settingsdialog/environmentfolderswidget.cpp \
     settingsdialog/environmentperformancewidget.cpp \
     settingsdialog/environmentprogramswidget.cpp \
     settingsdialog/environmentshortcutwidget.cpp \
     settingsdialog/executorproblemsetwidget.cpp \
-    settingsdialog/formattergeneralwidget.cpp \
-    settingsdialog/formatterpathwidget.cpp \
-    settingsdialog/languageasmgenerationwidget.cpp \
-#    settingsdialog/languagecformatwidget.cpp \
     settingsdialog/projectfileswidget.cpp \
     settingsdialog/projectgeneralwidget.cpp \
     settingsdialog/projectoutputwidget.cpp \
@@ -170,7 +160,6 @@ SOURCES += \
     visithistorymanager.cpp \
     widgets/aboutdialog.cpp \
     widgets/bookmarkmodel.cpp \
-    widgets/choosethemedialog.cpp \
     widgets/codecompletionlistview.cpp \
     widgets/codecompletionpopup.cpp \
     widgets/cpudialog.cpp \
@@ -179,15 +168,11 @@ SOURCES += \
     iconsmanager.cpp \
     main.cpp \
     mainwindow.cpp \
-    settingsdialog/compilersetdirectorieswidget.cpp \
-    settingsdialog/compilersetoptionwidget.cpp \
     settings.cpp \
     settingsdialog/editorclipboardwidget.cpp \
     settingsdialog/editorcolorschemewidget.cpp \
     settingsdialog/editorfontwidget.cpp \
     settingsdialog/editorgeneralwidget.cpp \
-    settingsdialog/editorsymbolcompletionwidget.cpp \
-    settingsdialog/editorsyntaxcheckwidget.cpp \
     settingsdialog/environmentappearancewidget.cpp \
     settingsdialog/executorgeneralwidget.cpp \
     settingsdialog/settingsdialog.cpp \
@@ -198,10 +183,8 @@ SOURCES += \
     utils/font.cpp \
     utils/parsearg.cpp \
     widgets/coloredit.cpp \
-    widgets/compileargumentswidget.cpp \
     widgets/customdisablediconengine.cpp \
     widgets/customfilesystemmodel.cpp \
-    widgets/custommakefileinfodialog.cpp \
     widgets/darkfusionstyle.cpp \
     widgets/editorfontdialog.cpp \
     widgets/editorstabwidget.cpp \
@@ -213,7 +196,6 @@ SOURCES += \
     widgets/lightfusionstyle.cpp \
     widgets/linenumbertexteditor.cpp \
     widgets/macroinfomodel.cpp \
-    widgets/newheaderdialog.cpp \
     widgets/newprojectdialog.cpp \
     widgets/newprojectunitdialog.cpp \
     widgets/newtemplatedialog.cpp \
@@ -257,23 +239,13 @@ HEADERS += \
     project.h \
     projectoptions.h \
     projecttemplate.h \
-    settingsdialog/compilerdebugwidget.h \
     settingsdialog/debuggeneralwidget.h \
     settingsdialog/editorautosavewidget.h \
-    settingsdialog/editorcodecompletionwidget.h \
-    settingsdialog/editorcustomctypekeywords.h \
-    settingsdialog/editormiscwidget.h \
-    settingsdialog/editorsnippetwidget.h \
-    settingsdialog/editortooltipswidget.h \
     settingsdialog/environmentfolderswidget.h \
     settingsdialog/environmentperformancewidget.h \
     settingsdialog/environmentprogramswidget.h \
     settingsdialog/environmentshortcutwidget.h \
     settingsdialog/executorproblemsetwidget.h \
-    settingsdialog/formattergeneralwidget.h \
-    settingsdialog/formatterpathwidget.h \
-    settingsdialog/languageasmgenerationwidget.h \
-#    settingsdialog/languagecformatwidget.h \
     settingsdialog/projectfileswidget.h \
     settingsdialog/projectgeneralwidget.h \
     settingsdialog/projectoutputwidget.h \
@@ -286,7 +258,6 @@ HEADERS += \
     visithistorymanager.h \
     widgets/aboutdialog.h \
     widgets/bookmarkmodel.h \
-    widgets/choosethemedialog.h \
     widgets/codecompletionlistview.h \
     widgets/codecompletionpopup.h \
     widgets/cpudialog.h \
@@ -294,15 +265,11 @@ HEADERS += \
     editorlist.h \
     iconsmanager.h \
     mainwindow.h \
-    settingsdialog/compilersetdirectorieswidget.h \
-    settingsdialog/compilersetoptionwidget.h \
     settings.h \
     settingsdialog/editorclipboardwidget.h \
     settingsdialog/editorcolorschemewidget.h \
     settingsdialog/editorfontwidget.h \
     settingsdialog/editorgeneralwidget.h \
-    settingsdialog/editorsymbolcompletionwidget.h \
-    settingsdialog/editorsyntaxcheckwidget.h \
     settingsdialog/environmentappearancewidget.h \
     settingsdialog/executorgeneralwidget.h \
     settingsdialog/settingsdialog.h \
@@ -314,10 +281,8 @@ HEADERS += \
     utils/parsearg.h \
     common.h \
     widgets/coloredit.h \
-    widgets/compileargumentswidget.h \
     widgets/customdisablediconengine.h \
     widgets/customfilesystemmodel.h \
-    widgets/custommakefileinfodialog.h \
     widgets/darkfusionstyle.h \
     widgets/editorfontdialog.h \
     widgets/editorstabwidget.h \
@@ -329,7 +294,6 @@ HEADERS += \
     widgets/lightfusionstyle.h \
     widgets/linenumbertexteditor.h \
     widgets/macroinfomodel.h \
-    widgets/newheaderdialog.h \
     widgets/newprojectdialog.h \
     widgets/newprojectunitdialog.h \
     widgets/newtemplatedialog.h \
@@ -346,47 +310,30 @@ HEADERS += \
     widgets/signalmessagedialog.h
 
 FORMS += \
-    settingsdialog/compilerdebugwidget.ui \
     settingsdialog/debuggeneralwidget.ui \
     settingsdialog/editorautosavewidget.ui \
-    settingsdialog/editorcodecompletionwidget.ui \
-    settingsdialog/editorcustomctypekeywords.ui \
-    settingsdialog/editormiscwidget.ui \
-    settingsdialog/editorsnippetwidget.ui \
-    settingsdialog/editortooltipswidget.ui \
     settingsdialog/environmentfolderswidget.ui \
     settingsdialog/environmentperformancewidget.ui \
     settingsdialog/environmentprogramswidget.ui \
     settingsdialog/environmentshortcutwidget.ui \
     settingsdialog/executorproblemsetwidget.ui \
-    settingsdialog/formattergeneralwidget.ui \
-    settingsdialog/formatterpathwidget.ui \
-    settingsdialog/languageasmgenerationwidget.ui \
-#    settingsdialog/languagecformatwidget.ui \
     settingsdialog/projectfileswidget.ui \
     settingsdialog/projectgeneralwidget.ui \
     settingsdialog/projectoutputwidget.ui \
     settingsdialog/toolsgeneralwidget.ui \
     widgets/aboutdialog.ui \
-    widgets/choosethemedialog.ui \
     widgets/cpudialog.ui \
     mainwindow.ui \
-    settingsdialog/compilersetdirectorieswidget.ui \
-    settingsdialog/compilersetoptionwidget.ui \
     settingsdialog/editorclipboardwidget.ui \
     settingsdialog/editorcolorschemewidget.ui \
     settingsdialog/editorfontwidget.ui \
     settingsdialog/editorgeneralwidget.ui \
-    settingsdialog/editorsymbolcompletionwidget.ui \
-    settingsdialog/editorsyntaxcheckwidget.ui \
     settingsdialog/environmentappearancewidget.ui \
     settingsdialog/executorgeneralwidget.ui \
     settingsdialog/settingsdialog.ui \
-    widgets/custommakefileinfodialog.ui \
     widgets/editorfontdialog.ui \
     widgets/filepropertiesdialog.ui \
     widgets/infomessagebox.ui \
-    widgets/newheaderdialog.ui \
     widgets/newprojectdialog.ui \
     widgets/newprojectunitdialog.ui \
     widgets/newtemplatedialog.ui \
@@ -503,12 +450,11 @@ else: unix:!android: target.path = $${PREFIX}/bin
 
 RESOURCES += \
     fonts.qrc \
-    codes.qrc \
     defaultconfigs.qrc \
     icons.qrc \
     projecttemplates.qrc
 
-RC_ICONS = images/devcpp.ico images/associations/c.ico images/associations/cpp.ico images/associations/dev.ico images/associations/c.ico images/associations/cpp.ico images/associations/h.ico images/associations/hpp.ico
+RC_ICONS = images/devcpp.ico
 
 iconsets_files.files += $$files(resources/iconsets/*.svg, true)
 iconsets_files.files += $$files(resources/iconsets/*.json, true)
