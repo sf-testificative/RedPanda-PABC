@@ -12,9 +12,6 @@ CONFIG += embed_translations
 # uncomment the following line to enable vcs (git) support
 # CONFIG += ENABLE_VCS
 
-# uncomment the following line to enable sdcc support
-CONFIG += ENABLE_SDCC
-
 # uncomment the following line to enable Lua-based add-on support
 # CONFIG += ENABLE_LUA_ADDON
 
@@ -121,21 +118,16 @@ LIBS += -L$$OUT_PWD/../libs/qsynedit/$${OBJ_OUT_PWD} -lqsynedit \
         -L$$OUT_PWD/../libs/lua/$${OBJ_OUT_PWD} -llua
 
 SOURCES += \
-    autolinkmanager.cpp \
     caretlist.cpp \
     codesnippetsmanager.cpp \
     colorscheme.cpp \
     compiler/compilerinfo.cpp \
     compiler/externalcompilermanager.cpp \
     compiler/ojproblemcasesrunner.cpp \
-    compiler/projectcompiler.cpp \
+    compiler/programrunner.cpp \
     compiler/runner.cpp \
     customfileiconprovider.cpp \
-    compiler/compiler.cpp \
-    compiler/compilermanager.cpp \
     compiler/executablerunner.cpp \
-    compiler/filecompiler.cpp \
-    compiler/stdincompiler.cpp \
     debugger/debugger.cpp \
     debugger/gdbmidebugger.cpp \
     debugger/gdbmiresultparser.cpp \
@@ -155,7 +147,6 @@ SOURCES += \
     project.cpp \
     projectoptions.cpp \
     projecttemplate.cpp \
-    settingsdialog/compilerautolinkwidget.cpp \
     settingsdialog/compilerdebugwidget.cpp \
     settingsdialog/debuggeneralwidget.cpp \
     settingsdialog/editorautosavewidget.cpp \
@@ -260,20 +251,15 @@ HEADERS += \
     addon/api.h \
     addon/executor.h \
     addon/runtime.h \
-    autolinkmanager.h \
     caretlist.h \
     codesnippetsmanager.h \
     colorscheme.h \
-    compiler/compiler.h \
     compiler/compilerinfo.h \
-    compiler/compilermanager.h \
     compiler/executablerunner.h \
     compiler/externalcompilermanager.h \
-    compiler/filecompiler.h \
     compiler/ojproblemcasesrunner.h \
-    compiler/projectcompiler.h \
+    compiler/programrunner.h \
     compiler/runner.h \
-    compiler/stdincompiler.h \
     debugger/debugger.h \
     debugger/gdbmidebugger.h \
     debugger/gdbmiresultparser.h \
@@ -294,7 +280,6 @@ HEADERS += \
     project.h \
     projectoptions.h \
     projecttemplate.h \
-    settingsdialog/compilerautolinkwidget.h \
     settingsdialog/compilerdebugwidget.h \
     settingsdialog/debuggeneralwidget.h \
     settingsdialog/editorautosavewidget.h \
@@ -395,7 +380,6 @@ HEADERS += \
     widgets/signalmessagedialog.h
 
 FORMS += \
-    settingsdialog/compilerautolinkwidget.ui \
     settingsdialog/compilerdebugwidget.ui \
     settingsdialog/debuggeneralwidget.ui \
     settingsdialog/editorautosavewidget.ui \
@@ -452,19 +436,6 @@ FORMS += \
     widgets/searchdialog.ui \
     widgets/searchinfiledialog.ui \
     widgets/signalmessagedialog.ui
-
-ENABLE_SDCC {
-    DEFINES += ENABLE_SDCC
-
-    SOURCES += \
-        compiler/sdccfilecompiler.cpp \
-        compiler/sdccprojectcompiler.cpp
-
-    HEADERS += \
-        compiler/sdccfilecompiler.h \
-        compiler/sdccprojectcompiler.h
-
-}
 
 ENABLE_LUA_ADDON {
     DEFINES += ENABLE_LUA_ADDON

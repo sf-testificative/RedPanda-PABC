@@ -102,7 +102,7 @@
 
 
 #include "settingsdialog/settingsdialog.h"
-#include "compiler/compilermanager.h"
+#include "compiler/programrunner.h"
 #include <qsynedit/document.h>
 #include "cpprefacter.h"
 
@@ -133,7 +133,6 @@ MainWindow::MainWindow(QWidget *parent)
       mOpeningFiles{false},
       mOpeningProject{false},
       mClosingProject{false},
-      mCheckSyntaxInBack{false},
       mShouldRemoveAllSettings{false},
       mClosing{false},
       mClosingAll{false},
@@ -191,17 +190,7 @@ MainWindow::MainWindow(QWidget *parent)
                                                                  +DEV_HISTORY_FILE);
     mVisitHistoryManager->load();
 
-    //toolbar takes the owner
-    mCompilerSet = new QComboBox();
-    mCompilerSet->setMinimumWidth(200);
-    mCompilerSet->setSizeAdjustPolicy(QComboBox::AdjustToContents);
-    ui->toolbarCompilerSet->insertWidget(ui->actionCompiler_Options, mCompilerSet);
-    ui->toolbarCompilerSet->insertSeparator(ui->actionCompiler_Options);
-    connect(mCompilerSet,QOverload<int>::of(&QComboBox::currentIndexChanged),
-            this, &MainWindow::onCompilerSetChanged);
-    //updateCompilerSet();
-
-    mCompilerManager = std::make_shared<CompilerManager>();
+    mProgramRunner = std::make_shared<ProgramRunner>();
     mDebugger = std::make_shared<Debugger>();
 
     m=ui->tblBreakpoints->selectionModel();
@@ -776,7 +765,6 @@ void MainWindow::updateEditorActions(const Editor *e)
 
     updateEncodingActions(e);
     updateCompileActions(e);
-    updateCompilerSet(e);
 }
 
 
@@ -786,11 +774,9 @@ void MainWindow::updateProjectActions()
     ui->menuProject->menuAction()->setVisible(hasProject);
 
     ui->actionNew_Template->setEnabled(hasProject);
-    ui->actionView_Makefile->setEnabled(hasProject);
     ui->actionProject_New_File->setEnabled(hasProject);
     ui->actionAdd_to_project->setEnabled(hasProject);
     ui->actionRemove_from_project->setEnabled(hasProject && ui->projectView->selectionModel()->selectedIndexes().count()>0);
-    ui->actionMakeClean->setEnabled(hasProject);
     ui->actionProject_options->setEnabled(hasProject);
     ui->actionProject_Open_Folder_In_Explorer->setEnabled(hasProject);
     ui->actionProject_Open_In_Terminal->setEnabled(hasProject);
@@ -803,90 +789,12 @@ void MainWindow::updateCompileActions() {
 
 void MainWindow::updateCompileActions(const Editor *e)
 {
-    if (mCompilerManager->compiling()
-            //|| mCompilerManager->backgroundSyntaxChecking()
-            || mCompilerManager->running() || mDebugger->executing()) {
-        /*ui->actionCompile->setEnabled(false);
-        ui->actionRun->setEnabled(false);
-        ui->actionRebuild->setEnabled(false);
-        ui->actionGenerate_Assembly->setEnabled(false);
-        ui->actionDebug->setEnabled(false);
-        mProblem_RunAllCases->setEnabled(false);
-        */
-    } else {
-        bool forProject=false;
-        bool canRun = false;
-        bool canDebug = false;
-        bool canCompile = false;
-        bool canGenerateAssembly=false;
-        Settings::PCompilerSet set=pSettings->compilerSets().getSet(mCompilerSet->currentIndex());
-        if (set) {
-            if (e) {
-                if (!e->inProject()) {
-                    FileType fileType = getFileType(e->filename());
-                    switch(fileType) {
-                    case FileType::CSource:
-                        canCompile = set->canCompileC();
-                        //qDebug()<<(int)set->compilerType();
-#ifdef ENABLE_SDCC
-                        if (set->compilerType()!=CompilerType::SDCC)
-#endif
-                        {
-                            canGenerateAssembly = canCompile;
-                            canRun = canCompile ;
-                        }
-                        //qDebug()<<canCompile<<canRun;
-                        canDebug = set->canDebug();
-                        break;
-                    case FileType::CppSource:
-                        canCompile = set->canCompileCPP();
-                        canGenerateAssembly = canCompile;
-                        canRun = canCompile;
-                        canDebug = set->canDebug();
-                        break;
-                    case FileType::GAS:
-                        if (set->compilerType()==CompilerType::GCC
-                                || set->compilerType()==CompilerType::GCC_UTF8) {
-                            canCompile = true;
-                            canRun = canCompile;
-                            canDebug = set->canDebug();
-                        }
-                        break;
-                    }
-                } else {
-                     forProject = (mProject!=nullptr);
-                }
-            }  else {
-                forProject = (mProject!=nullptr);
-            }
-            if (forProject) {
-                canCompile = true;
-                canRun = (mProject->options().type !=ProjectType::DynamicLib)
-                        && (mProject->options().type !=ProjectType::StaticLib);
-                canDebug = set->canDebug() && canRun;
-                if (e) {
-                    FileType fileType = getFileType(e->filename());
-                    if (fileType == FileType::CSource
-                            || fileType == FileType::CppSource) {
-                        canGenerateAssembly = true;
-                    }
-                }
-            }
-        }
-        /*ui->actionCompile->setEnabled(canCompile);
-        ui->actionRun->setEnabled(canRun);
-        ui->actionRebuild->setEnabled(canCompile);
-        ui->actionGenerate_Assembly->setEnabled(canGenerateAssembly);
-        ui->actionDebug->setEnabled(canDebug);
-*/
-        mProblem_RunAllCases->setEnabled(canRun && mOJProblemModel.count()>0);
-    }
+    bool canRun = (e != nullptr);
+    mProblem_RunAllCases->setEnabled(canRun && mOJProblemModel.count()>0);
     if (!mDebugger->executing()) {
         disableDebugActions();
     }
-    ui->actionStop_Execution->setEnabled(mCompilerManager->running() || mDebugger->executing());
-
-
+    ui->actionStop_Execution->setEnabled(mProgramRunner->running() || mDebugger->executing());
 }
 
 void MainWindow::updateEditorColorSchemes()
@@ -1149,7 +1057,6 @@ void MainWindow::hideUIElements() {
     ui->menuEdit->removeAction(ui->actionToggle_Block_Comment);
     ui->actionToggleComment->setVisible(false);
     ui->actionToggle_Block_Comment->setVisible(false);
-    ui->menuExecute->removeAction(ui->actionGenerate_Assembly);
     ui->menuExecute->removeAction(ui->actionView_CPU_Window);
     ui->menuExecute->removeAction(ui->actionAdd_Watch);
 
@@ -1180,12 +1087,6 @@ void MainWindow::hideUIElements() {
     if (ui->actionTools_Output) {
         ui->actionTools_Output->setChecked(false);
     }
-
-    // remove compiler set toolbar and compiler options
-    ui->toolbarCompilerSet->setDisabled(true);
-    ui->toolbarCompilerSet->setVisible(false);
-    // remove compiler options from execute menu
-    ui->menuExecute->removeAction(ui->actionCompiler_Options);
 
     // set appropriate settings so tabs in the bottom wont show ever
     pSettings->ui().setShowProblem(false);
@@ -1402,12 +1303,12 @@ void MainWindow::updateAppTitle(const Editor *e)
                            .arg(str,tr("Debugging"),appName));
             app->setApplicationName(QString("%1 - [%2] - %3")
                                     .arg(str,tr("Debugging"),appName));
-        } else if (mCompilerManager->running()) {
+        } else if (mProgramRunner->running()) {
             setWindowTitle(QString("%1 - [%2] - %3")
                            .arg(str,tr("Running"),appName));
             app->setApplicationName(QString("%1 - [%2] - %3")
                                     .arg(str,tr("Running"),appName));
-        } else if (mCompilerManager->compiling()) {
+        } else if (mProgramRunner->compiling()) {
             setWindowTitle(QString("%1 - [%2] - %3")
                            .arg(str,tr("Compiling"),appName));
             app->setApplicationName(QString("%1 - [%2] - %3")
@@ -1434,13 +1335,13 @@ void MainWindow::updateAppTitle(const Editor *e)
                                 tr("Debugging"),appName,REDPANDA_CPP_VERSION));
             app->setApplicationName(QString("%1 - [%2] - %3")
                                     .arg(str,tr("Debugging"),appName));
-        } else if (mCompilerManager->running()) {
+        } else if (mProgramRunner->running()) {
             setWindowTitle(QString("%1 - %2 [%3] - %4 %5")
                            .arg(str,str2,
                                 tr("Running"),appName,REDPANDA_CPP_VERSION));
             app->setApplicationName(QString("%1 - [%2] - %3")
                                     .arg(str,tr("Running"),appName));
-        } else if (mCompilerManager->compiling()) {
+        } else if (mProgramRunner->compiling()) {
             setWindowTitle(QString("%1 - %2 [%3] - %4 %5")
                            .arg(str,str2,
                                 tr("Compiling"),appName,REDPANDA_CPP_VERSION));
@@ -1463,12 +1364,12 @@ void MainWindow::updateAppTitle(const Editor *e)
                            .arg(str,tr("Debugging"),appName,REDPANDA_CPP_VERSION));
             app->setApplicationName(QString("%1 - [%2] - %3")
                                     .arg(str,tr("Debugging"),appName));
-        } else if (mCompilerManager->running()) {
+        } else if (mProgramRunner->running()) {
             setWindowTitle(QString("%1 - [%2] - %3 %4")
                            .arg(str,tr("Running"),appName,REDPANDA_CPP_VERSION));
             app->setApplicationName(QString("%1 - [%2] - %3")
                                     .arg(str,tr("Running"),appName));
-        } else if (mCompilerManager->compiling()) {
+        } else if (mProgramRunner->compiling()) {
             setWindowTitle(QString("%1 - [%2] - %3 %4")
                            .arg(str,tr("Compiling"),appName,REDPANDA_CPP_VERSION));
             app->setApplicationName(QString("%1 - [%2] - %3")
@@ -1934,7 +1835,6 @@ void MainWindow::openProject(QString filename, bool openFiles)
         checkSyntaxInBack(e);
     }
     updateAppTitle();
-    updateCompilerSet();
     updateClassBrowserForEditor(e);
     mClassBrowserModel.endUpdate();
     if (oldEditor)
@@ -1983,38 +1883,8 @@ void MainWindow::changeProjectOptions(const QString &widgetName, const QString &
         dialog->setCurrentWidget(widgetName, groupName);
     }
     dialog->exec();
-    updateCompilerSet();
 }
 
-void MainWindow::updateCompilerSet()
-{
-    updateCompilerSet(mEditorList->getEditor());
-}
-
-void MainWindow::updateCompilerSet(const Editor *e)
-{
-    mCompilerSet->blockSignals(true);
-    mCompilerSet->clear();
-    for (size_t i=0;i<pSettings->compilerSets().size();i++) {
-        mCompilerSet->addItem(pSettings->compilerSets().getSet(i)->name());
-    }
-    int index=pSettings->compilerSets().defaultIndex();
-    if (mProject) {
-        if ( !e || e->inProject()) {
-            index = mProject->options().compilerSet;
-        } else if (e->syntaxer()->language()==QSynedit::ProgrammingLanguage::Makefile
-                   && mProject->directory() == extractFileDir(e->filename())) {
-            index = mProject->options().compilerSet;
-        }
-
-        if (index < 0 || index>=mCompilerSet->count()) {
-            index = pSettings->compilerSets().defaultIndex();
-        }
-    }
-    mCompilerSet->setCurrentIndex(index);
-    mCompilerSet->blockSignals(false);
-    mCompilerSet->update();
-}
 
 void MainWindow::updateDebuggerSettings()
 {
@@ -2049,7 +1919,6 @@ void MainWindow::updateActionIcons()
     ui->toolbarCode->setIconSize(iconSize);
     ui->toolbarCompile->setIconSize(iconSize);
     ui->toolbarDebug->setIconSize(iconSize);
-    ui->toolbarCompilerSet->setIconSize(iconSize);
     for (QToolButton* btn: mClassBrowserToolbar->findChildren<QToolButton *>()) {
         btn->setIconSize(iconSize);
     }
@@ -2102,7 +1971,6 @@ void MainWindow::updateActionIcons()
     ui->actionRemove_from_project->setIcon(pIconsManager->getIcon(IconsManager::ACTION_PROJECT_REMOVE_FILE));
     ui->actionProject_Open_Folder_In_Explorer->setIcon(pIconsManager->getIcon(IconsManager::ACTION_MISC_FOLDER));
     ui->actionProject_Open_In_Terminal->setIcon(pIconsManager->getIcon(IconsManager::ACTION_MISC_TERM));
-    ui->actionMakeClean->setIcon(pIconsManager->getIcon(IconsManager::ACTION_MISC_CLEAN));
     ui->actionProject_options->setIcon(pIconsManager->getIcon(IconsManager::ACTION_PROJECT_PROPERTIES));
 
 
@@ -2121,7 +1989,6 @@ void MainWindow::updateActionIcons()
     ui->actionAdd_Watch->setIcon(pIconsManager->getIcon(IconsManager::ACTION_RUN_ADD_WATCH));
     ui->actionRemove_Watch->setIcon(pIconsManager->getIcon(IconsManager::ACTION_RUN_REMOVE_WATCH));
     ui->actionRemove_All_Watches->setIcon(pIconsManager->getIcon(IconsManager::ACTION_MISC_CLEAN));
-    ui->actionCompiler_Options->setIcon(pIconsManager->getIcon(IconsManager::ACTION_RUN_COMPILE_OPTIONS));
 
     ui->actionOptions->setIcon(pIconsManager->getIcon(IconsManager::ACTION_MISC_GEAR));
 
@@ -2236,52 +2103,22 @@ void MainWindow::updateActionIcons()
 
 void MainWindow::checkSyntaxInBack(Editor *e)
 {
-    if (e==nullptr)
-        return;
+    Q_UNUSED(e);
+}
 
-    if (!pSettings->editor().syntaxCheck()) {
-        return;
+int MainWindow::compileIssueCount() const
+{
+    return ui->tableIssues->issues().count();
+}
+
+int MainWindow::compileErrorCount() const
+{
+    int count = 0;
+    for (const PCompileIssue& issue : ui->tableIssues->issues()) {
+        if (issue->type == CompileIssueType::Error)
+            ++count;
     }
-
-    //not c or cpp file
-    FileType fileType = getFileType(e->filename());
-    if (fileType != FileType::CSource
-            && fileType != FileType::CppSource
-            && fileType != FileType::CHeader
-            && fileType != FileType::CppHeader
-            && fileType != FileType::GAS
-            )
-        return;
-    if (mCompilerManager->backgroundSyntaxChecking())
-        return;
-    if (mCompilerManager->compiling())
-        return;
-    if (mCheckSyntaxInBack)
-        return;
-
-    if (mCompileIssuesState==CompileIssuesState::ProjectCompilationResultFilled
-            || mCompileIssuesState==CompileIssuesState::ProjectCompiling) {
-        if (e->inProject() && mProject) {
-            if (!e->modified())
-                return;
-        }
-    }
-
-    mCheckSyntaxInBack=true;
-    clearIssues();
-    CompileTarget target =getCompileTarget();
-    if (target ==CompileTarget::Project) {
-        int index = mProject->options().compilerSet;
-        Settings::PCompilerSet set = pSettings->compilerSets().getSet(index);
-        if (!set || !CompilerInfoManager::supportSyntaxCheck(set->compilerType()))
-            return;
-        mCompilerManager->checkSyntax(e->filename(), e->fileEncoding(), e->text(), mProject);
-    } else {
-        Settings::PCompilerSet set = pSettings->compilerSets().defaultSet();
-        if (!set || !CompilerInfoManager::supportSyntaxCheck(set->compilerType()))
-            return;
-        mCompilerManager->checkSyntax(e->filename(),e->fileEncoding(),e->text(), nullptr);
-    }
+    return count;
 }
 
 bool MainWindow::parsing()
@@ -2296,104 +2133,34 @@ bool MainWindow::parsing()
     return false;
 }
 
-bool MainWindow::compile(bool rebuild, CppCompileType compileType)
+static QString pascalOutputFileName(const QString& sourceFileName)
 {
-    mCompilerManager->stopPausing();
-    CompileTarget target =getCompileTarget();
-    if (target == CompileTarget::Project && compileType == CppCompileType::Normal) {
-        QStringList missedUnits;
-        foreach(const PProjectUnit &unit, mProject->unitList()) {
-            if (!fileExists(unit->fileName())) {
-                missedUnits.append(
-                            extractRelativePath(
-                                mProject->directory(),
-                            unit->fileName()));
-            }
-        }
-        if (!missedUnits.empty()) {
-            ui->actionProject->setChecked(true);
-            showHideInfosTab(ui->tabProject,true);
-            ui->tabExplorer->setCurrentWidget(ui->tabProject);
-            QString s=missedUnits.join("<br/>");
-            QMessageBox::critical(this,
-                                  tr("Missing Project Files"),
-                                  tr("The following files is missing, can't build the project:")
-                                  +"<br/><br/>"
-                                  +s);
-            return false;
-        }
-        if (mProject->modified()) {
-            mProject->saveAll();
-        }
-        mEditorList->saveAll();
-        clearIssues();
+    return changeFileExt(sourceFileName, "exe");
+}
 
-        // Increment build number automagically
-        if (mProject->options().versionInfo.autoIncBuildNr) {
-            mProject->incrementBuildNumber();
-        }
-        mProject->buildPrivateResource();
-        if (mCompileSuccessionTask) {
-            mCompileSuccessionTask->execName = mProject->outputFilename();
-            mCompileSuccessionTask->isExecutable = true;
-        }
-        stretchMessagesPanel(true);
-        ui->tabMessages->setCurrentWidget(ui->tabToolsOutput);
-        mCompilerManager->compileProject(mProject,rebuild);
-        updateCompileActions();
-        updateAppTitle();
-    } else {
-        Editor * editor = mEditorList->getEditor();
-        if (editor) {
-            clearIssues();
-            if (editor->modified() || editor->isNew()) {
-                if (!editor->save(false,false))
-                    return false;
-            }
-            if (mCompileSuccessionTask) {
-                Settings::PCompilerSet compilerSet=pSettings->compilerSets().defaultSet();
-                if (editor->inProject())
-                    compilerSet = pSettings->compilerSets().getSet(mProject->options().compilerSet);
-                if (compilerSet)  {
-                    Settings::CompilerSet::CompilationStage stage;
-                    switch(compileType) {
-                    case CppCompileType::GenerateAssemblyOnly:
-                        stage = Settings::CompilerSet::CompilationStage::CompilationProperOnly;
-                        break;
-                    case CppCompileType::PreprocessOnly:
-                        stage = Settings::CompilerSet::CompilationStage::PreprocessingOnly;
-                        break;
-                    default:
-                        stage = compilerSet->compilationStage();
-                        break;
-                    }
-                    mCompileSuccessionTask->execName = compilerSet->getOutputFilename(editor->filename(),stage);
-                    mCompileSuccessionTask->isExecutable = compilerSet->isOutputExecutable(stage);
-                } else {
-                    mCompileSuccessionTask->execName = changeFileExt(editor->filename(),DEFAULT_EXECUTABLE_SUFFIX);
-                    mCompileSuccessionTask->isExecutable = true;
-                }
-                if (!mCompileSuccessionTask->isExecutable) {
-                    QString targetFileName = QFileInfo(mCompileSuccessionTask->execName).absoluteFilePath();
-                    Editor *editor = mEditorList->getOpenedEditorByFilename(targetFileName);
-                    if (editor) {
-                        mEditorList->closeEditor(editor,false,true);
-                    }
-                }
-            }
-            stretchMessagesPanel(true);
-            ui->tabMessages->setCurrentWidget(ui->tabToolsOutput);
-            if (editor->filename().contains(".pas")) {
-                ExternalCompilerManager::instance().setDebugMode(pSettings->compiler().getDebugMode() ? 1 : 0);
-                ExternalCompilerManager::instance().compile(editor->filename());
-            }
-            else {
-                mCompilerManager->compile(editor->filename(),editor->fileEncoding(),rebuild,compileType);
-            }
-            updateCompileActions();
-            updateAppTitle();
-        }
+bool MainWindow::compile()
+{
+    mProgramRunner->stopPausing();
+    Editor * editor = mEditorList->getEditor();
+    if (!editor)
+        return false;
+    clearIssues();
+    if (editor->modified() || editor->isNew()) {
+        if (!editor->save(false,false))
+            return false;
     }
+    if (mCompileSuccessionTask) {
+        mCompileSuccessionTask->execName = pascalOutputFileName(editor->filename());
+        mCompileSuccessionTask->isExecutable = true;
+    }
+    stretchMessagesPanel(true);
+    ui->tabMessages->setCurrentWidget(ui->tabToolsOutput);
+    mProgramRunner->setCompiling(true);
+    ExternalCompilerManager::instance().setDebugMode(pSettings->compiler().getDebugMode() ? 1 : 0);
+    ExternalCompilerManager::instance().compile(editor->filename());
+    mProgramRunner->setCompiling(false);
+    updateCompileActions();
+    updateAppTitle();
     return true;
 }
 
@@ -2403,24 +2170,12 @@ void MainWindow::runExecutable(
         RunType runType,
         const QStringList& binDirs)
 {
-    mCompilerManager->stopPausing();
-    // Check if it exists
-    if (!fileExists(exeName)) {
-        if (ui->actionCompile->isEnabled()) {
-            doCompileRun(runType);
-            return;
-        } else {
-            QMessageBox::critical(this,"Error",
-                                  tr("Source file is not compiled."));
-            return;
-        }
-    } else {
-        if (!filename.isEmpty() &&
-                ( compareFileModifiedTime(filename,exeName)>=0
-                  || compareFileModifiedTime(exeName, pSettings->compilerSets().defaultIndexTimestamp())<=0 )) {
-            doCompileRun(runType);
-            return;
-        }
+    mProgramRunner->stopPausing();
+    // Check if it exists (and is up to date)
+    if (!fileExists(exeName)
+            || (!filename.isEmpty() && compareFileModifiedTime(filename, exeName) >= 0)) {
+        doCompileRun(runType);
+        return;
     }
 
     QString params;
@@ -2431,13 +2186,13 @@ void MainWindow::runExecutable(
         if (pSettings->executor().minimizeOnRun()) {
             showMinimized();
         }
-        mCompilerManager->run(exeName,params,QFileInfo(exeName).absolutePath(),binDirs);
+        mProgramRunner->run(exeName,params,QFileInfo(exeName).absolutePath(),binDirs);
     } else if (runType == RunType::ProblemCases) {
         POJProblem problem = mOJProblemModel.problem();
         if (problem) {
-            mCompilerManager->runProblem(exeName,params,QFileInfo(exeName).absolutePath(),
-                                         problem->cases,
-                                         problem);
+            mProgramRunner->runProblem(exeName,params,QFileInfo(exeName).absolutePath(),
+                                       problem->cases,
+                                       problem);
             stretchMessagesPanel(true);
             ui->tabMessages->setCurrentWidget(ui->tabProblem);
         }
@@ -2446,9 +2201,9 @@ void MainWindow::runExecutable(
         if (index.isValid()) {
             POJProblemCase problemCase =mOJProblemModel.getCase(index.row());
             POJProblem problem = mOJProblemModel.problem();
-            mCompilerManager->runProblem(exeName,params,QFileInfo(exeName).absolutePath(),
-                                         problemCase,
-                                         problem);
+            mProgramRunner->runProblem(exeName,params,QFileInfo(exeName).absolutePath(),
+                                       problemCase,
+                                       problem);
             stretchMessagesPanel(true);
             ui->tabMessages->setCurrentWidget(ui->tabProblem);
         }
@@ -2459,313 +2214,23 @@ void MainWindow::runExecutable(
 
 void MainWindow::runExecutable(RunType runType)
 {
-    CompileTarget target =getCompileTarget();
-    if (target == CompileTarget::Project) {
-        QStringList binDirs = mProject->binDirs();
-        QFileInfo execInfo(mProject->outputFilename());
-        QDateTime execModTime = execInfo.lastModified();
-        if (execInfo.exists() && mProject->modifiedSince(execModTime)) {
-            //if project options changed, or units added/removed
-            //mProject->saveAll();
-            mCompileSuccessionTask=std::make_shared<CompileSuccessionTask>();
-            mCompileSuccessionTask->type = runTypeToCompileSuccessionTaskType(runType);
-            mCompileSuccessionTask->execName=mProject->outputFilename();
-            mCompileSuccessionTask->isExecutable=true;
-            mCompileSuccessionTask->binDirs=binDirs;
-            compile(true);
+    Editor * editor = mEditorList->getEditor();
+    if (!editor)
+        return;
+    if (editor->modified() || editor->isNew()) {
+        if (!editor->save(false,false))
             return;
-        }
-        if (execInfo.exists() && mProject->unitsModifiedSince(execModTime)) {
-            //if units modified;
-            //mProject->saveAll();
-            mCompileSuccessionTask=std::make_shared<CompileSuccessionTask>();
-            mCompileSuccessionTask->type = runTypeToCompileSuccessionTaskType(runType);
-            mCompileSuccessionTask->execName=mProject->outputFilename();
-            mCompileSuccessionTask->isExecutable=true;
-            mCompileSuccessionTask->binDirs=binDirs;
-            compile();
-            return;
-        }
-
-        runExecutable(mProject->outputFilename(),mProject->filename(),runType,
-                      binDirs);
-    } else {
-        Editor * editor = mEditorList->getEditor();
-        if (editor) {
-            if (editor->modified() || editor->isNew()) {
-                if (!editor->save(false,false))
-                    return;
-            }
-            QStringList binDirs = getDefaultCompilerSetBinDirs();
-            QString exeName;
-            Settings::PCompilerSet compilerSet =pSettings->compilerSets().defaultSet();
-            bool isExecutable;
-            if (compilerSet) {
-                exeName = compilerSet->getOutputFilename(editor->filename());
-                isExecutable = compilerSet->isOutputExecutable();
-            } else {
-                exeName = changeFileExt(editor->filename(), DEFAULT_EXECUTABLE_SUFFIX);
-                isExecutable = true;
-            }
-            if (isExecutable)
-                runExecutable(exeName,editor->filename(),runType,binDirs);
-            else if (runType==RunType::Normal) {
-                if (fileExists(exeName))
-                    openFile(exeName);
-            } else {
-                QMessageBox::critical(this,tr("Wrong Compiler Settings"),
-                                      tr("Compiler is set not to generate executable.")+"<BR/><BR/>"
-                                      +tr("We need the executabe to run problem case."));
-                return;
-            }
-        }
     }
+    runExecutable(pascalOutputFileName(editor->filename()), editor->filename(), runType, QStringList());
 }
 
 void MainWindow::debug()
 {
-    if (mCompilerManager->compiling())
-        return;
-    mCompilerManager->stopPausing();
-    Settings::PCompilerSet compilerSet = pSettings->compilerSets().defaultSet();
-    if (!compilerSet) {
-        QMessageBox::critical(pMainWindow,
-                              tr("No compiler set"),
-                              tr("No compiler set is configured.")+"<BR/>"+tr("Can't start debugging."));
-        return;
-    }
-    bool debugEnabled;
-    bool stripEnabled;
-    QString filePath;
-    QFileInfo debugFile;
-    QStringList binDirs;
-    QSet<QString> unitFiles;
-    switch(getCompileTarget()) {
-    case CompileTarget::Project: {
-        compilerSet=pSettings->compilerSets().getSet(mProject->options().compilerSet);
-        if (!compilerSet)
-            compilerSet = pSettings->compilerSets().defaultSet();
-        binDirs = mProject->binDirs();
-        // Check if we enabled proper options
-        debugEnabled = mProject->getCompileOption(CC_CMD_OPT_DEBUG_INFO) == COMPILER_OPTION_ON;
-        stripEnabled = mProject->getCompileOption(LINK_CMD_OPT_STRIP_EXE) == COMPILER_OPTION_ON;
-        if (stripEnabled && !debugEnabled) {
-            if (QMessageBox::question(this,
-                                  tr("Correct compile settings for debug"),
-                                  tr("The generated executable won't have debug symbol infos, and can't be debugged.")
-                                  +"<BR /><BR />"
-                                  +tr("If you are using the Release compiler set, please use choose the Debug version from toolbar.")
-                                  +"<BR /><BR />"
-                                  +tr("Or you can manually change the following settings in the options dialog's compiler set page:")
-                                  +"<BR />"
-                                  +tr(" - Turned on the \"Generate debug info (-g3)\" option.")
-                                  +"<BR />"
-                                  +tr(" - Turned off the \"Strip executable (-s)\" option.")
-                                  +"<BR />"
-                                  +tr(" - Turned off the \"Optimization level (-O)\" option or set it to \"Debug (-Og)\".")
-                                  +"<BR /><BR />"
-                                  +tr("You should recompile after change the compiler set or it's settings.")
-                                  +"<BR /><BR />"
-                                  +tr("Do you want to mannually change the compiler set settings now?")
-                                  )== QMessageBox::Yes) {
-                changeProjectOptions(
-                           SettingsDialog::tr("Compiler Set"),
-                           SettingsDialog::tr("Project")
-                           );
-            }
-            return;
-        }
-
-        // Did we compile?
-        if (!fileExists(mProject->outputFilename())) {
-            mCompileSuccessionTask=std::make_shared<CompileSuccessionTask>();
-            mCompileSuccessionTask->type = CompileSuccessionTaskType::Debug;
-            mCompileSuccessionTask->execName = mProject->outputFilename();
-            mCompileSuccessionTask->isExecutable = true;
-            mCompileSuccessionTask->binDirs = binDirs;
-            compile();
-            return;
-        }
-        {
-            QFileInfo execInfo(mProject->outputFilename());
-            QDateTime execModTime = execInfo.lastModified();
-            if (execInfo.exists() && mProject->modifiedSince(execModTime)) {
-                //if project options changed, or units added/removed
-                //mProject->saveAll();
-                mCompileSuccessionTask=std::make_shared<CompileSuccessionTask>();
-                mCompileSuccessionTask->type = CompileSuccessionTaskType::Debug;
-                mCompileSuccessionTask->execName=mProject->outputFilename();
-                mCompileSuccessionTask->isExecutable=true;
-                mCompileSuccessionTask->binDirs=binDirs;
-                compile(true);
-                return;
-            }
-            if (execInfo.exists() && mProject->unitsModifiedSince(execModTime)) {
-                //if units modified
-                //mProject->saveAll();
-                mCompileSuccessionTask=std::make_shared<CompileSuccessionTask>();
-                mCompileSuccessionTask->type = CompileSuccessionTaskType::Debug;
-                mCompileSuccessionTask->execName=mProject->outputFilename();
-                mCompileSuccessionTask->isExecutable=true;
-                mCompileSuccessionTask->binDirs=binDirs;
-                compile();
-                return;
-            }
-        }
-        // Did we choose a host application for our DLL?
-        if (mProject->options().type == ProjectType::DynamicLib) {
-            if (mProject->options().hostApplication.isEmpty()) {
-                QMessageBox::critical(this,
-                                      tr("Host applcation missing"),
-                                      tr("DLL project needs a host application to run.")
-                                      +"<br />"
-                                      +tr("But it's missing."),
-                                      QMessageBox::Ok);
-                return;
-            } else if (!fileExists(mProject->options().hostApplication)) {
-                QMessageBox::critical(this,
-                                      tr("Host application not exists"),
-                                      tr("Host application file '%1' doesn't exist.")
-                                      .arg(mProject->options().hostApplication),
-                                      QMessageBox::Ok);
-                return;
-            }
-        }
-        // Reset UI, remove invalid breakpoints
-        prepareDebugger();
-        filePath = mProject->outputFilename();
-
-//        mDebugger->setUseUTF8(e->fileEncoding() == ENCODING_UTF8 || e->fileEncoding() == ENCODING_UTF8_BOM);
-
-        foreach(const PProjectUnit& unit, mProject->unitList()) {
-            if (fileExists(unit->fileName()))
-                unitFiles.insert(unit->fileName());
-        }
-        mDebugger->deleteInvalidProjectBreakpoints(unitFiles);
-        bool inferiorHasSymbols { true };
-        QString inferior { filePath };
-        if (mProject->options().type == ProjectType::DynamicLib) {
-            inferior=mProject->options().hostApplication;
-            inferiorHasSymbols = false;
-        }
-        QDir::fromNativeSeparators(inferior);
-        if (!mDebugger->startClient(
-                    mProject->options().compilerSet,
-                    inferior,
-                    inferiorHasSymbols,
-                    debugInferiorhasBreakpoint(),
-                    binDirs
-                    ))
-            return;
-
-        mDebugger->includeOrSkipDirsInSymbolSearch(
-                    mProject->options().includeDirs,
-                    pSettings->debugger().skipProjectLibraries());
-        mDebugger->includeOrSkipDirsInSymbolSearch(
-                    mProject->options().libDirs,
-                    pSettings->debugger().skipProjectLibraries());
-    }
-        break;
-    case CompileTarget::File: {
-            binDirs = compilerSet->binDirs();
-
-            // Check if we enabled proper options
-            debugEnabled = compilerSet->getCompileOptionValue(CC_CMD_OPT_DEBUG_INFO) == COMPILER_OPTION_ON;
-            stripEnabled = compilerSet->getCompileOptionValue(LINK_CMD_OPT_STRIP_EXE) == COMPILER_OPTION_ON;
-            if (stripEnabled && !debugEnabled) {
-                if (QMessageBox::question(this,
-                                      tr("Correct compile settings for debug"),
-                                          tr("The generated executable won't have debug symbol infos, and can't be debugged.")
-                                          +"<BR /><BR />"
-                                          +tr("If you are using the Release compiler set, please use choose the Debug version from toolbar.")
-                                          +"<BR /><BR />"
-                                          +tr("Or you can manually change the following settings in the options dialog's compiler set page:")
-                                          +"<BR />"
-                                          +tr(" - Turned on the \"Generate debug info (-g3)\" option.")
-                                          +"<BR />"
-                                          +tr(" - Turned off the \"Strip executable (-s)\" option.")
-                                          +"<BR />"
-                                          +tr(" - Turned off the \"Optimization level (-O)\" option or set it to \"Debug (-Og)\".")
-                                          +"<BR /><BR />"
-                                          +tr("You should recompile after change the compiler set or it's settings.")
-                                          +"<BR /><BR />"
-                                          +tr("Do you want to mannually change the compiler set settings now?")
-                                      )== QMessageBox::Yes) {
-                    changeOptions(
-                               SettingsDialog::tr("Compiler Set"),
-                               SettingsDialog::tr("Compiler")
-                               );
-                }
-                return;
-            }
-            Editor* e = mEditorList->getEditor();
-            if (e!=nullptr) {
-                // Did we saved?
-                if (e->modified() || e->isNew()) {
-                    // if file is modified,save it first
-                    if (!e->save(false,false))
-                            return;
-                }
-
-                // Did we compiled?
-                Settings::PCompilerSet compilerSet =pSettings->compilerSets().defaultSet();
-                bool isExecutable;
-                if (compilerSet) {
-                    filePath = compilerSet->getOutputFilename(e->filename());
-                    isExecutable = compilerSet->isOutputExecutable();
-                } else {
-                    filePath = changeFileExt(e->filename(), DEFAULT_EXECUTABLE_SUFFIX);
-                    isExecutable = true;
-                }
-                if (!isExecutable) {
-                    QMessageBox::warning(
-                                this,
-                                tr("Wrong Compiler Settings"),
-                                tr("Compiler is set not to generate executable.")+"<BR /><BR />"
-                                +tr("Please correct this before start debugging"));
-                    compile();
-                    return;
-                }
-
-                debugFile.setFile(filePath);
-                if (!debugFile.exists()) {
-                    mCompileSuccessionTask=std::make_shared<CompileSuccessionTask>();
-                    mCompileSuccessionTask->type = CompileSuccessionTaskType::Debug;
-                    mCompileSuccessionTask->binDirs = binDirs;
-                    compile();
-                    return;
-                } else if (
-                           compareFileModifiedTime(e->filename(),filePath)>=0
-                           || compareFileModifiedTime(filePath, pSettings->compilerSets().defaultIndexTimestamp())<=0 ) {
-                    mCompileSuccessionTask=std::make_shared<CompileSuccessionTask>();
-                    mCompileSuccessionTask->type = CompileSuccessionTaskType::Debug;
-                    mCompileSuccessionTask->binDirs = binDirs;
-                    compile();
-                    return;
-                }
-
-                prepareDebugger();
-                QString newFilePath =QDir::fromNativeSeparators(debugFile.filePath());
-                if (!mDebugger->startClient(
-                            pSettings->compilerSets().defaultIndex(),
-                            newFilePath,
-                            true,
-                            debugInferiorhasBreakpoint(),
-                            binDirs,
-                            e->filename()))
-                    return;
-            }
-        }
-        break;
-    default:
-        //don't compile
-        updateEditorActions();
-        return;
-    }
-
-    updateEditorActions();
-
-    mDebugger->runInferior();
+    // The .NET debugger is not implemented yet; the debugger core keeps its
+    // models and the client interface for a future backend.
+    QMessageBox::information(this,
+                             tr("Debugger"),
+                             tr("The debugger is not available yet."));
 }
 
 void MainWindow::showSearchPanel(bool showReplace)
@@ -5330,7 +4795,7 @@ void MainWindow::stopDebugForNoSymbolTable()
                               +"<BR /><BR />"
                               +tr("Do you want to mannually change the compiler set settings now?")
                           )== QMessageBox::Yes) {
-        on_actionCompiler_Options_triggered();
+        changeOptions();
 //        Editor * editor = mEditorList->getEditor();
 //        if (!mProject || (editor && !editor->inProject())) {
 //            changeOptions(
@@ -5374,21 +4839,6 @@ void MainWindow::onWatchpointHitted(const QString &var, const QString &oldVal, c
                              +tr("Old value: %1").arg(oldVal)
                              +"<br />"
                              +tr("New value: %1").arg(newVal));
-}
-
-void MainWindow::prepareProjectForCompile()
-{
-    if (!mProject)
-        return;
-    if (!mProject->saveUnits())
-        return;
-    // Check if saves have been succesful
-    for (int i=0; i<mEditorList->pageCount();i++) {
-        Editor * e= (*(mEditorList))[i];
-        if (e->inProject() && e->modified())
-            return;
-    }
-    mProject->buildPrivateResource();
 }
 
 void MainWindow::closeProject(bool refreshEditor)
@@ -5809,9 +5259,8 @@ void MainWindow::closeEvent(QCloseEvent *event) {
 //    }
 
     mCCHandler.stop();
-    mCompilerManager->stopAllRunners();
-    mCompilerManager->stopCompile();
-    mCompilerManager->stopRun();
+    mProgramRunner->stopAllRunners();
+    mProgramRunner->stopRun();
     if (!mShouldRemoveAllSettings)
         mSymbolUsageManager->save();
 
@@ -5903,39 +5352,6 @@ void MainWindow::on_actionOptions_triggered()
     changeOptions();
 }
 
-void MainWindow::onCompilerSetChanged(int index)
-{
-    if (index<0)
-        return;
-    Editor *e = mEditorList->getEditor();
-    updateCompileActions();
-    if ( mProject && (!e || e->inProject())
-         ) {
-        if (index==mProject->options().compilerSet)
-            return;
-        if(QMessageBox::warning(
-                    e,
-                    tr("Change Project Compiler Set"),
-                    tr("Change the project's compiler set will lose all custom compiler set options.")
-                    +"<br />"
-                    + tr("Do you really want to do that?"),
-                    QMessageBox::Yes | QMessageBox::No,
-                    QMessageBox::No) != QMessageBox::Yes) {
-            mCompilerSet->setCurrentIndex(mProject->options().compilerSet);
-            //ui->actionRebuild->trigger();
-            return;
-        }
-        mProject->setCompilerSet(index);
-        mProject->saveOptions();
-        scanActiveProject(true);
-        return;
-    }
-
-    pSettings->compilerSets().setDefaultIndex(index);
-    pSettings->compilerSets().saveDefaultIndex();
-
-    reparseNonProjectEditors();
-}
 
 void MainWindow::logToolsOutput(const QString& msg)
 {
@@ -5995,62 +5411,27 @@ void MainWindow::onSyntaxCheckStarted()
 
 void MainWindow::onCompileFinished(QString filename, bool isCheckSyntax)
 {
+    Q_UNUSED(filename);
+    Q_UNUSED(isCheckSyntax);
     if (mQuitting) {
-        if (isCheckSyntax)
-            mCheckSyntaxInBack = false;
-        else
-            mCompileSuccessionTask = nullptr;
+        mCompileSuccessionTask = nullptr;
         return;
     }
 
     // Update tab caption
     int i = ui->tabMessages->indexOf(ui->tabIssues);
     if (i!=-1) {
-        if (isCheckSyntax) {
-            if (mCompilerManager->syntaxCheckIssueCount()>0) {
-                ui->tabMessages->setTabText(i, tr("Issues") +
-                                    QString(" (%1)").arg(mCompilerManager->syntaxCheckIssueCount()));
-            } else {
-                ui->tabMessages->setTabText(i, tr("Issues"));
-            }
+        if (compileIssueCount()>0) {
+            ui->tabMessages->setTabText(i, tr("Issues") +
+                                QString(" (%1)").arg(compileIssueCount()));
         } else {
-            if (mCompilerManager->compileIssueCount()>0) {
-                ui->tabMessages->setTabText(i, tr("Issues") +
-                                    QString(" (%1)").arg(mCompilerManager->compileIssueCount()));
-            } else {
-                ui->tabMessages->setTabText(i, tr("Issues"));
-            }
+            ui->tabMessages->setTabText(i, tr("Issues"));
         }
     }
 
-    switch(mCompileIssuesState) {
-    case CompileIssuesState::Compiling:
-        mCompileIssuesState = CompileIssuesState::CompilationResultFilled;
-        break;
-    case CompileIssuesState::ProjectCompiling:
-        mCompileIssuesState = CompileIssuesState::ProjectCompilationResultFilled;
-        break;
-    case CompileIssuesState::SyntaxChecking:
-        mCompileIssuesState = CompileIssuesState::SyntaxCheckResultFilled;
-        break;
-    default:
-        break;
-    }
+    mCompileIssuesState = CompileIssuesState::CompilationResultFilled;
 
-
-    if (isCheckSyntax) {
-        if (!CompilerInfoManager::supportSyntaxCheck(pSettings->compilerSets().defaultSet()->compilerType())) {
-            QDir dir(extractFileDir(filename));
-#ifdef Q_OS_WIN
-            QFile::remove(dir.absoluteFilePath("a.exe"));
-#else
-            QFile::remove(dir.absoluteFilePath("a.out"));
-#endif
-        }
-
-      // check syntax in back, don't change message panel
-    }
-    if ((!isCheckSyntax || filename.endsWith(".pas")) && ui->tableIssues->count() == 0) {
+    if (ui->tableIssues->count() == 0) {
         // Close it if there's nothing to show
         if (ui->tabMessages->currentIndex() == i)
             stretchMessagesPanel(false);
@@ -6066,111 +5447,55 @@ void MainWindow::onCompileFinished(QString filename, bool isCheckSyntax)
         e->invalidate();
     }
 
-    if (mCompileSuccessionTask && filename.endsWith(".pas") && ui->tableIssues->count() == 0) {
-        runExecutable(mCompileSuccessionTask->execName, QString(), RunType::Normal, mCompileSuccessionTask->binDirs);
-    }
-    if (!isCheckSyntax) {
-        //run succession task if there aren't any errors
-        if (mCompileSuccessionTask && mCompilerManager->compileErrorCount()==0) {
-            if (!fileExists(mCompileSuccessionTask->execName)) {
-                QMessageBox::critical(this,tr("Compile Failed"),
-                                      tr("Failed to generate the executable.")+"<BR/><BR/>"
-                                      +tr("Please check detail info in \"Tools Output\" panel."));
-
-                return;
-            }
-            if (!mCompileSuccessionTask->isExecutable) {
-                Editor * editor;
-                switch (mCompileSuccessionTask->type) {
-                case MainWindow::CompileSuccessionTaskType::RunNormal:
-                    editor = openFile(mCompileSuccessionTask->execName);
-                    if (e && editor) {
-                        int line = e->caretY();
-                        int startLine = 1;
-                        QString s = "# "+e->filename()+":";
-                        for(int i=1;i<=editor->lineCount();i++) {
-                            QString t=editor->lineText(i).trimmed();
-                            if (t.startsWith(s,PATH_SENSITIVITY)) {
-                                t=t.mid(s.length());
-                                int pos = t.indexOf(":");
-                                if (pos>0) {
-                                    QString numstring=t.mid(0,pos);
-                                    bool isOk;
-                                    int l=numstring.toInt(&isOk);
-                                    if (isOk) {
-                                        if (l<=line)
-                                            startLine=i;
-                                        if (l>=line)
-                                            break;
-                                    }
-                                }
-                            }
-                        }
-                        editor->setCaretPositionAndActivate(startLine,1);
-                    }
-                    break;
-                case MainWindow::CompileSuccessionTaskType::RunProblemCases:
-                case MainWindow::CompileSuccessionTaskType::RunCurrentProblemCase:
-                    QMessageBox::critical(this,tr("Wrong Compiler Settings"),
-                                          tr("Compiler is set not to generate executable.")+"<BR/><BR/>"
-                                          +tr("We need the executabe to run problem case."));
-                    break;
-                case MainWindow::CompileSuccessionTaskType::Debug:
-                    QMessageBox::critical(
-                                this,
-                                tr("Wrong Compiler Settings"),
-                                tr("Compiler is set not to generate executable.")+"<BR /><BR />"
-                                +tr("Please correct this before start debugging"));
-                    compile();
-                    return;
-                    break;
-                default:
-                    break;
-                }
-            } else {
-                switch (mCompileSuccessionTask->type) {
-                case MainWindow::CompileSuccessionTaskType::RunNormal:
-                    runExecutable(mCompileSuccessionTask->execName,QString(),RunType::Normal, mCompileSuccessionTask->binDirs);
-                    break;
-                case MainWindow::CompileSuccessionTaskType::RunProblemCases:
-                    runExecutable(mCompileSuccessionTask->execName,QString(),RunType::ProblemCases, mCompileSuccessionTask->binDirs);
-                    break;
-                case MainWindow::CompileSuccessionTaskType::RunCurrentProblemCase:
-                    runExecutable(mCompileSuccessionTask->execName,QString(),RunType::CurrentProblemCase, mCompileSuccessionTask->binDirs);
-                    break;
-                case MainWindow::CompileSuccessionTaskType::Debug:
-                    debug();
-                    break;
-                default:
-                    break;
-                }
-            }
+    // Run the succession task if there aren't any errors
+    if (mCompileSuccessionTask && compileErrorCount()==0) {
+        if (!fileExists(mCompileSuccessionTask->execName)) {
+            QMessageBox::critical(this,tr("Compile Failed"),
+                                  tr("Failed to generate the executable.")+"<BR/><BR/>"
+                                  +tr("Please check detail info in \"Tools Output\" panel."));
             mCompileSuccessionTask.reset();
-            // Jump to problem location, sorted by significance
-        } else if ((mCompilerManager->compileIssueCount() > 0) && (!mCheckSyntaxInBack)) {
-            bool hasError = false;
-            // First try to find errors
-            for (int i=0;i<ui->tableIssues->count();i++) {
-                PCompileIssue issue = ui->tableIssues->issue(i);
-                if (issue->type == CompileIssueType::Error) {
-                    ui->tableIssues->selectRow(i);
-                    hasError = true;
-                    break;
-                }
+            updateCompileActions();
+            updateAppTitle();
+            return;
+        }
+        switch (mCompileSuccessionTask->type) {
+        case MainWindow::CompileSuccessionTaskType::RunNormal:
+            runExecutable(mCompileSuccessionTask->execName,QString(),RunType::Normal, mCompileSuccessionTask->binDirs);
+            break;
+        case MainWindow::CompileSuccessionTaskType::RunProblemCases:
+            runExecutable(mCompileSuccessionTask->execName,QString(),RunType::ProblemCases, mCompileSuccessionTask->binDirs);
+            break;
+        case MainWindow::CompileSuccessionTaskType::RunCurrentProblemCase:
+            runExecutable(mCompileSuccessionTask->execName,QString(),RunType::CurrentProblemCase, mCompileSuccessionTask->binDirs);
+            break;
+        case MainWindow::CompileSuccessionTaskType::Debug:
+            debug();
+            break;
+        default:
+            break;
+        }
+        mCompileSuccessionTask.reset();
+    } else if (compileIssueCount() > 0) {
+        bool hasError = false;
+        // First try to find errors
+        for (int row=0;row<ui->tableIssues->count();row++) {
+            PCompileIssue issue = ui->tableIssues->issue(row);
+            if (issue->type == CompileIssueType::Error) {
+                ui->tableIssues->selectRow(row);
+                hasError = true;
+                break;
             }
-            if (!hasError) {
-                // Then try to find warnings
-                for (int i=0;i<ui->tableIssues->count();i++) {
-                    PCompileIssue issue = ui->tableIssues->issue(i);
-                    if (issue->type == CompileIssueType::Warning) {
-                        ui->tableIssues->selectRow(i);
-                        break;
-                    }
+        }
+        if (!hasError) {
+            // Then try to find warnings
+            for (int row=0;row<ui->tableIssues->count();row++) {
+                PCompileIssue issue = ui->tableIssues->issue(row);
+                if (issue->type == CompileIssueType::Warning) {
+                    ui->tableIssues->selectRow(row);
+                    break;
                 }
             }
         }
-    } else {
-        mCheckSyntaxInBack=false;
     }
     updateCompileActions();
     updateAppTitle();
@@ -6183,7 +5508,7 @@ void MainWindow::onCompileErrorOccured(const QString& reason)
 
 void MainWindow::onRunErrorOccured(const QString& reason)
 {
-    mCompilerManager->stopRun();
+    mProgramRunner->stopRun();
     QMessageBox::critical(this,tr("Run Failed"),reason);
 }
 
@@ -6464,12 +5789,12 @@ void MainWindow::on_tabMessages_tabBarClicked(int index)
 void MainWindow::on_actionRebuild_triggered()
 {
     mCompileSuccessionTask.reset();
-    compile(true);
+    compile();
 }
 
 void MainWindow::on_actionStop_Execution_triggered()
 {
-    mCompilerManager->stopRun();
+    mProgramRunner->stopRun();
     mDebugger->stop();
 }
 
@@ -6480,23 +5805,9 @@ void MainWindow::on_actionDebug_triggered()
 
 CompileTarget MainWindow::getCompileTarget()
 {
-    // Check if the current file belongs to a project
-    CompileTarget target = CompileTarget::None;
+    // Projects are not supported yet: only single files can be compiled.
     Editor* e = mEditorList->getEditor();
-    if (e!=nullptr) {
-        // Treat makefiles as InProject files too
-        if (mProject
-                && (e->inProject() || (mProject->makeFileName() == e->filename()))
-                ) {
-            target = CompileTarget::Project;
-        } else {
-            target = CompileTarget::File;
-        }
-    // No editors have been opened. Check if a project is open
-    } else if (mProject) {
-        target = CompileTarget::Project;
-    }
-    return target;
+    return e != nullptr ? CompileTarget::File : CompileTarget::None;
 }
 
 bool MainWindow::debugInferiorhasBreakpoint()
@@ -7126,7 +6437,6 @@ void MainWindow::on_actionProject_options_triggered()
     QString oldName = mProject->name();
     PSettingsDialog dialog = SettingsDialog::projectOptionDialog();
     dialog->exec();
-    updateCompilerSet();
 //    if (oldCompilerSet != mProject->options().compilerSet)
 //        ui->actionRebuild->trigger();
 }
@@ -7351,27 +6661,6 @@ void MainWindow::on_actionRemove_from_project_triggered()
 }
 
 
-void MainWindow::on_actionView_Makefile_triggered()
-{
-    if (!mProject)
-        return;
-    Editor *editor = mEditorList->getOpenedEditorByFilename(mProject->makeFileName());
-    if (editor) {
-        mEditorList->closeEditor(editor, false, true);
-    }
-    prepareProjectForCompile();
-    mCompilerManager->buildProjectMakefile(mProject);
-    openFile(mProject->makeFileName());
-}
-
-
-void MainWindow::on_actionMakeClean_triggered()
-{
-    if (!mProject)
-        return;
-    prepareProjectForCompile();
-    mCompilerManager->cleanProject(mProject);
-}
 
 
 void MainWindow::on_actionProject_Open_Folder_In_Explorer_triggered()
@@ -8322,34 +7611,12 @@ void MainWindow::clearIssues()
 
 void MainWindow::doCompileRun(RunType runType)
 {
-    CompileTarget target =getCompileTarget();
-    QStringList binDirs;
-    QString execName;
-    if (target == CompileTarget::Project) {
-        binDirs = mProject->binDirs();
-        execName = mProject->outputFilename();
-    } else {
-        binDirs = getDefaultCompilerSetBinDirs();
-    }
     mCompileSuccessionTask = std::make_shared<CompileSuccessionTask>();
-    mCompileSuccessionTask->binDirs=binDirs;
+    mCompileSuccessionTask->binDirs = QStringList();
     mCompileSuccessionTask->type = runTypeToCompileSuccessionTaskType(runType);
     compile();
 }
 
-void MainWindow::doGenerateAssembly()
-{
-    CompileTarget target =getCompileTarget();
-    QString execName;
-    if (target!= CompileTarget::File
-            && target != CompileTarget::Project) {
-        return;
-    }
-    mCompileSuccessionTask = std::make_shared<CompileSuccessionTask>();
-    //mCompileSuccessionTask->binDirs="";
-    mCompileSuccessionTask->type = CompileSuccessionTaskType::RunNormal;
-    compile(false,CppCompileType::GenerateAssemblyOnly);
-}
 
 void MainWindow::updateProblemCaseOutput(POJProblemCase problemCase)
 {
@@ -9682,22 +8949,6 @@ void MainWindow::on_actionEncode_in_UTF_8_BOM_triggered()
 }
 
 
-void MainWindow::on_actionCompiler_Options_triggered()
-{
-    Editor * editor = mEditorList->getEditor();
-    if (!mProject || (editor && !editor->inProject())) {
-        changeOptions(
-                   SettingsDialog::tr("Compiler Set"),
-                   SettingsDialog::tr("Compiler")
-                   );
-    } else {
-        changeProjectOptions(
-                   SettingsDialog::tr("Compiler Set"),
-                   SettingsDialog::tr("Project")
-                   );
-    }
-}
-
 void MainWindow::on_dockExplorer_dockLocationChanged(const Qt::DockWidgetArea &area)
 {
     setDockExplorerToArea(area);
@@ -9835,11 +9086,6 @@ SearchDialog *MainWindow::searchDialog() const
     return mSearchDialog;
 }
 
-
-void MainWindow::on_actionGenerate_Assembly_triggered()
-{
-    doGenerateAssembly();
-}
 
 
 void MainWindow::onImportFPSProblemSet()

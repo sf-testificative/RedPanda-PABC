@@ -60,7 +60,7 @@ enum class RunType {
 class EditorList;
 class QLabel;
 class QComboBox;
-class CompilerManager;
+class ProgramRunner;
 class Editor;
 class Debugger;
 class CPUDialog;
@@ -137,13 +137,13 @@ public:
     void updateCompileActions();
     void updateCompileActions(const Editor* e);
     void updateEditorColorSchemes();
-    void updateCompilerSet();
-    void updateCompilerSet(const Editor* e);
     void updateDebuggerSettings();
     void updateActionIcons();
     void checkSyntaxInBack(Editor* e);
+    int compileIssueCount() const;
+    int compileErrorCount() const;
     bool parsing();
-    bool compile(bool rebuild=false, CppCompileType compileType=CppCompileType::Normal);
+    bool compile();
     void runExecutable(
             const QString& exeName,
             const QString& filename,
@@ -287,7 +287,6 @@ private:
     void hideAllSearchDialogs();
     void prepareSearchDialog();
     void prepareSearchInFilesDialog();
-    void prepareProjectForCompile();
     void closeProject(bool refreshEditor);
     void updateProjectView();
     CompileTarget getCompileTarget();
@@ -318,7 +317,6 @@ private:
     void showSearchReplacePanel(bool show);
     void clearIssues();
     void doCompileRun(RunType runType);
-    void doGenerateAssembly();
     void updateProblemCaseOutput(POJProblemCase problemCase);
     void applyCurrentProblemCaseChanges();
     void showHideInfosTab(QWidget *widget, bool show);
@@ -455,7 +453,6 @@ private slots:
     void on_actionOptions_triggered();
 
     // qt will auto bind slots with the prefix "on_"
-    void onCompilerSetChanged(int index);
 
     void on_actionCompile_triggered();
 
@@ -599,9 +596,7 @@ private slots:
 
     void on_actionRemove_from_project_triggered();
 
-    void on_actionView_Makefile_triggered();
 
-    void on_actionMakeClean_triggered();
 
     void on_actionProject_Open_Folder_In_Explorer_triggered();
 
@@ -763,7 +758,6 @@ private slots:
 
     void on_actionEncode_in_UTF_8_BOM_triggered();
 
-    void on_actionCompiler_Options_triggered();
 
     void on_dockExplorer_dockLocationChanged(const Qt::DockWidgetArea &area);
 
@@ -787,7 +781,6 @@ private slots:
 
     void on_actionSwitchHeaderSource_triggered();
 
-    void on_actionGenerate_Assembly_triggered();
 
     void onImportFPSProblemSet();
 
@@ -881,8 +874,7 @@ private:
     QList<QAction *> mMenuExportBackup;
     QList<QAction *> mMenuMoveCaretBackup;
 
-    QComboBox *mCompilerSet;
-    std::shared_ptr<CompilerManager> mCompilerManager;
+    std::shared_ptr<ProgramRunner> mProgramRunner;
     std::shared_ptr<Debugger> mDebugger;
     CPUDialog *mCPUDialog;
     SearchInFileDialog *mSearchInFilesDialog;
@@ -924,7 +916,6 @@ private:
     QString mFilesViewNewCreatedFolder;
     QString mFilesViewNewCreatedFile;
 
-    bool mCheckSyntaxInBack;
     bool mShouldRemoveAllSettings;
     PCompileSuccessionTask mCompileSuccessionTask;
 

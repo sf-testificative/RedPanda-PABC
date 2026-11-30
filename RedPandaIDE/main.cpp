@@ -33,7 +33,6 @@
 #include "common.h"
 #include "colorscheme.h"
 #include "iconsmanager.h"
-#include "autolinkmanager.h"
 #include <qt_utils/charsetinfo.h>
 #include "parser/parserutils.h"
 #include "editorlist.h"
@@ -397,23 +396,6 @@ int main(int argc, char *argv[])
         auto settings = std::make_unique<Settings>(settingFilename);
         //load settings
         pSettings = settings.get();
-        if (firstRun) {
-            pSettings->compilerSets().findSets();
-
-            // ADD PASCALABCNET COMPILER SET
-            Settings::PCompilerSet set = pSettings->compilerSets().addSet();
-            set->setName("pabcnetc");
-#ifdef Q_OS_UNIX
-            set->setCCompiler("/usr/bin/mono");
-#else
-            set->setCCompiler("KASANE TETO");
-#endif
-            set->setExecutableSuffix("exe");
-            pSettings->compilerSets().setDefaultIndex(pSettings->compilerSets().size() - 1);
-
-            pSettings->compilerSets().saveSets();
-
-        }
         qDebug() << pSettings->filename();
         pSettings->load();
         if (firstRun) {
@@ -436,7 +418,6 @@ int main(int argc, char *argv[])
             //     setTheme("default");
             // }
 
-            pSettings->editor().setDefaultFileCpp(true);
             pSettings->editor().save();
 
             //auto detect git in path
@@ -449,16 +430,6 @@ int main(int argc, char *argv[])
         pColorManager = &colorManager;
         IconsManager iconsManager;
         pIconsManager = &iconsManager;
-        AutolinkManager autolinkManager;
-        pAutolinkManager = &autolinkManager;
-        try {
-            pAutolinkManager->load();
-        } catch (FileError e) {
-            QMessageBox::critical(nullptr,
-                                  QObject::tr("Can't load autolink settings"),
-                                  e.reason(),
-                                  QMessageBox::Ok);
-        }
         // qDebug()<<"Load font";
         QFontDatabase::addApplicationFont(":/fonts/asciicontrol.ttf");
 

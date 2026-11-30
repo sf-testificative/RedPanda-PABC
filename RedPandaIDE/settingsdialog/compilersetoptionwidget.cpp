@@ -205,7 +205,6 @@ void CompilerSetOptionWidget::doSave()
     //update default index timestamp
     pSettings->compilerSets().setDefaultIndex(pSettings->compilerSets().defaultIndex());
     pSettings->compilerSets().saveSets();
-    pMainWindow->updateCompilerSet();
 }
 
 void CompilerSetOptionWidget::on_cbCompilerSet_currentIndexChanged(int index)

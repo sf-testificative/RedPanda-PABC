@@ -57,7 +57,8 @@ void ExternalCompilerManager::setDebugMode(int state)
 QString ExternalCompilerManager::findAdapter(const QString& exename)
 {
     QStringList possiblePaths = {
-        QCoreApplication::applicationDirPath() + "/../../usr/share/RedPandaCPP/adapter/" + exename,
+        QCoreApplication::applicationDirPath() + "/../../" +
+            QString("%1/share/%2/adapter/").arg(PREFIX).arg(APP_NAME) + exename,
         QCoreApplication::applicationDirPath() + "/" + exename,
         QCoreApplication::applicationDirPath() + "/adapter/" + exename,
         QCoreApplication::applicationDirPath() + "/../adapter/" + exename,
@@ -247,7 +248,7 @@ void ExternalCompilerManager::compile(const QString& filepath)
     qDebug() << QString::fromStdString(debugCmd);
     sendMessage(debugCmd);
     sendMessage("210");
-    pMainWindow->onCompileFinished(filepath, true);
+    pMainWindow->onCompileFinished(filepath, false);
 }
 
 void ExternalCompilerManager::scheduleRestart(int msecs)

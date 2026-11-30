@@ -19,7 +19,6 @@
 #include "ui_settingsdialog.h"
 #include "settingswidget.h"
 #include "compilersetoptionwidget.h"
-#include "compilerautolinkwidget.h"
 #include "compilerdebugwidget.h"
 #include "editorgeneralwidget.h"
 #include "editorfontwidget.h"
@@ -170,8 +169,6 @@ PSettingsDialog SettingsDialog::optionDialog()
     // widget = new CompilerSetOptionWidget(tr("Compiler Set"),tr("Compiler"));
     // dialog->addWidget(widget);
 
-    // widget = new CompilerAutolinkWidget(tr("Auto Link"),tr("Compiler"));
-    // dialog->addWidget(widget);
 
     widget = new compilerdebugwidget(tr("General"), tr("Compiler"));
     dialog->addWidget(widget);

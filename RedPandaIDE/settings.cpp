@@ -3351,66 +3351,6 @@ void Settings::CompilerSets::loadSets()
         mList.clear();
         setDefaultIndex(-1);
     }
-    PCompilerSet pCurrentSet = defaultSet();
-    if (pCurrentSet) {
-        QString msg;
-//        if (!pCurrentSet->dirsValid(msg)) {
-//            if (QMessageBox::warning(nullptr,QObject::tr("Confirm"),
-//                       QObject::tr("The following problems were found during validation of compiler set \"%1\":")
-//                                     .arg(pCurrentSet->name())
-//                                     +"<br /><br />"
-//                                     +msg
-//                                     +"<br /><br />"
-//                                     +QObject::tr("Leaving those directories will lead to problems during compilation.")
-//                                     +"<br /><br />"
-//                                     +QObject::tr("Would you like Red Panda C++ to remove them for you and add the default paths to the valid paths?")
-//                                     ,
-//                                     QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes) {
-//                return;
-//            }
-//            findSets();
-//            if ( (int)mList.size() <= mDefaultIndex)
-//                mDefaultIndex =  mList.size()-1;
-//            pCurrentSet = defaultSet();
-//            if (!pCurrentSet) {
-//                mList.clear();
-//                mDefaultIndex = -1;
-//                saveSets();
-//                return;
-//            }
-//            saveSets();
-//            pCurrentSet->setProperties(pCurrentSet->CCompiler());
-//        } else {
-//            return;
-//        }
-        return;
-    } else {
-#ifdef Q_OS_WIN
-        QString msg = QObject::tr("Compiler set not configuared.")
-                +"<br /><br />"
-                +QObject::tr("Would you like Red Panda C++ to search for compilers in the following locations: <BR />'%1'<BR />'%2'? ")
-                .arg(includeTrailingPathDelimiter(pSettings->dirs().appDir()) + "mingw32")
-                .arg(includeTrailingPathDelimiter(pSettings->dirs().appDir()) + "mingw64");
-#else
-        QString msg = QObject::tr("Compiler set not configuared.")
-                +"<br /><br />"
-                +QObject::tr("Would you like Red Panda C++ to search for compilers in PATH?");
-#endif
-        if (QMessageBox::warning(nullptr,QObject::tr("Confirm"),
-                   msg,
-                                 QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes) {
-            return;
-        }
-        findSets();
-        pCurrentSet = defaultSet();
-        if (!pCurrentSet) {
-            mList.clear();
-            setDefaultIndex(-1);
-            saveSets();
-            return;
-        }
-        saveSets();
-    }
 
 }
 

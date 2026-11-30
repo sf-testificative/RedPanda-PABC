@@ -153,10 +153,8 @@
     <addaction name="actionCompile"/>
     <addaction name="actionRun"/>
     <addaction name="actionRebuild"/>
-    <addaction name="actionGenerate_Assembly"/>
     <addaction name="separator"/>
     <addaction name="actionRun_Parameters"/>
-    <addaction name="actionCompiler_Options"/>
     <addaction name="separator"/>
     <addaction name="actionDebug"/>
     <addaction name="actionInterrupt"/>
@@ -270,8 +268,6 @@
     <addaction name="actionProject_Open_In_Terminal"/>
     <addaction name="separator"/>
     <addaction name="separator"/>
-    <addaction name="actionView_Makefile"/>
-    <addaction name="actionMakeClean"/>
     <addaction name="separator"/>
     <addaction name="actionProject_options"/>
    </widget>
@@ -440,24 +436,6 @@
    <addaction name="actionStop_Execution"/>
    <addaction name="separator"/>
    <addaction name="actionAdd_Watch"/>
-  </widget>
-  <widget class="QToolBar" name="toolbarCompilerSet">
-   <property name="windowTitle">
-    <string>Compiler Set</string>
-   </property>
-   <property name="iconSize">
-    <size>
-     <width>24</width>
-     <height>24</height>
-    </size>
-   </property>
-   <attribute name="toolBarArea">
-    <enum>TopToolBarArea</enum>
-   </attribute>
-   <attribute name="toolBarBreak">
-    <bool>false</bool>
-   </attribute>
-   <addaction name="actionCompiler_Options"/>
   </widget>
   <widget class="QDockWidget" name="dockExplorer">
    <property name="features">
@@ -2603,16 +2581,6 @@
     <string>Remove from project</string>
    </property>
   </action>
-  <action name="actionView_Makefile">
-   <property name="text">
-    <string>View Makefile</string>
-   </property>
-  </action>
-  <action name="actionMakeClean">
-   <property name="text">
-    <string>Clean</string>
-   </property>
-  </action>
   <action name="actionProject_Open_Folder_In_Explorer">
    <property name="text">
     <string>Open Folder in Explorer</string>
@@ -2948,15 +2916,6 @@
     <string>Encode in UTF-8 BOM</string>
    </property>
   </action>
-  <action name="actionCompiler_Options">
-   <property name="icon">
-    <iconset resource="../build/Desktop-Debug/RedPandaIDE/qmake_iconsets_files.qrc">
-     <normaloff>:/resources/iconsets/newlook/actions/05Run-17CompilerOptions.svg</normaloff>:/resources/iconsets/newlook/actions/05Run-17CompilerOptions.svg</iconset>
-   </property>
-   <property name="text">
-    <string>Compiler Options...</string>
-   </property>
-  </action>
   <action name="actionToggle_Explorer_Panel">
    <property name="text">
     <string>Toggle Explorer Panel</string>
@@ -3021,14 +2980,6 @@
    </property>
    <property name="toolTip">
     <string>Switch Header/Source</string>
-   </property>
-  </action>
-  <action name="actionGenerate_Assembly">
-   <property name="text">
-    <string>Generate Assembly</string>
-   </property>
-   <property name="shortcut">
-    <string>Ctrl+F12</string>
    </property>
   </action>
   <action name="actionTrim_trailing_spaces">
