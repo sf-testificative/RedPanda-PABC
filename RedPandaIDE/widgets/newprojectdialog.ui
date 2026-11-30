@@ -85,54 +85,6 @@
         </property>
        </widget>
       </item>
-      <item>
-       <widget class="QWidget" name="widget_2" native="true">
-        <layout class="QGridLayout" name="gridLayout">
-         <property name="leftMargin">
-          <number>0</number>
-         </property>
-         <property name="topMargin">
-          <number>0</number>
-         </property>
-         <property name="rightMargin">
-          <number>0</number>
-         </property>
-         <property name="bottomMargin">
-          <number>0</number>
-         </property>
-         <property name="verticalSpacing">
-          <number>10</number>
-         </property>
-         <item row="2" column="0">
-          <widget class="QCheckBox" name="chkMakeDefaultLanguage">
-           <property name="text">
-            <string>Make default language</string>
-           </property>
-          </widget>
-         </item>
-         <item row="0" column="0">
-          <widget class="QRadioButton" name="rdCProject">
-           <property name="text">
-            <string>C Project</string>
-           </property>
-           <attribute name="buttonGroup">
-            <string notr="true">btnGroupLanguage</string>
-           </attribute>
-          </widget>
-         </item>
-         <item row="1" column="0">
-          <widget class="QRadioButton" name="rdCppProject">
-           <property name="text">
-            <string>C++ Project</string>
-           </property>
-           <attribute name="buttonGroup">
-            <string notr="true">btnGroupLanguage</string>
-           </attribute>
-          </widget>
-         </item>
-        </layout>
-       </widget>
-      </item>
      </layout>
     </widget>
    </item>
@@ -240,9 +192,6 @@
  </widget>
  <tabstops>
   <tabstop>lstTemplates</tabstop>
-  <tabstop>rdCProject</tabstop>
-  <tabstop>rdCppProject</tabstop>
-  <tabstop>chkMakeDefaultLanguage</tabstop>
   <tabstop>txtProjectName</tabstop>
   <tabstop>txtLocation</tabstop>
   <tabstop>btnBrowse</tabstop>
@@ -284,6 +233,5 @@
   </connection>
  </connections>
  <buttongroups>
-  <buttongroup name="btnGroupLanguage"/>
  </buttongroups>
 </ui>

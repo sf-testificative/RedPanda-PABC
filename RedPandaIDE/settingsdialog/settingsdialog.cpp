@@ -45,20 +45,13 @@
 #include "languageasmgenerationwidget.h"
 #include "projectgeneralwidget.h"
 #include "projectfileswidget.h"
-#include "projectcompilerwidget.h"
-#include "projectcompileparamaterswidget.h"
-#include "projectdirectorieswidget.h"
-#include "projectprecompilewidget.h"
 #include "projectoutputwidget.h"
-#include "projectmakefilewidget.h"
-#include "projectdllhostwidget.h"
 #include "toolsgeneralwidget.h"
 #ifdef ENABLE_VCS
 #include "toolsgitwidget.h"
 #endif
 #ifdef Q_OS_WIN
 #include "environmentfileassociationwidget.h"
-#include "projectversioninfowidget.h"
 #endif
 #include <QDebug>
 #include <QMessageBox>
@@ -247,14 +240,6 @@ PSettingsDialog SettingsDialog::projectOptionDialog()
 {
     PSettingsDialog dialog = std::make_shared<SettingsDialog>();
 
-
-    bool isMicroControllerProject=false;
-    std::shared_ptr<Project> project = pMainWindow->project();
-#ifdef ENABLE_SDCC
-    if (project)
-        isMicroControllerProject=(project->options().type==ProjectType::MicroController);
-#endif
-
     dialog->setWindowTitle(tr("Project Options"));
 
     SettingsWidget* widget = new ProjectGeneralWidget(tr("General"),tr("Project"));
@@ -263,37 +248,8 @@ PSettingsDialog SettingsDialog::projectOptionDialog()
     widget = new ProjectFilesWidget(tr("Files"),tr("Project"));
     dialog->addWidget(widget);
 
-    widget = new ProjectCompilerWidget(tr("Compiler Set"),tr("Project"));
-    dialog->addWidget(widget);
-
-    widget = new ProjectCompileParamatersWidget(tr("Custom Compile options"),tr("Project"));
-    dialog->addWidget(widget);
-
-    widget = new ProjectDirectoriesWidget(tr("Directories"),tr("Project"));
-    dialog->addWidget(widget);
-
-    if (!isMicroControllerProject) {
-        widget = new ProjectPreCompileWidget(tr("Precompiled Header"),tr("Project"));
-        dialog->addWidget(widget);
-    }
-
-    widget = new ProjectMakefileWidget(tr("Makefile"),tr("Project"));
-    dialog->addWidget(widget);
-
     widget = new ProjectOutputWidget(tr("Output"),tr("Project"));
     dialog->addWidget(widget);
-
-    if (!isMicroControllerProject) {
-        widget = new ProjectDLLHostWidget(tr("DLL host"),tr("Project"));
-        dialog->addWidget(widget);
-    }
-
-#ifdef Q_OS_WIN
-    if (!isMicroControllerProject) {
-        widget = new ProjectVersionInfoWidget(tr("Version info"),tr("Project"));
-        dialog->addWidget(widget);
-    }
-#endif
 
     dialog->selectFirstWidget();
 

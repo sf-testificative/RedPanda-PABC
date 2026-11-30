@@ -115,7 +115,6 @@ void ProjectFilesWidget::disableFileOptions()
     ui->spinPriority->setValue(0);
     ui->chkCompile->setChecked(false);
     ui->chkLink->setChecked(false);
-    ui->chkCompileAsCPP->setChecked(false);
     ui->chkOverrideBuildCommand->setChecked(false);
     ui->txtBuildCommand->setPlainText("");
 }
@@ -161,7 +160,6 @@ void ProjectFilesWidget::on_treeProject_doubleClicked(const QModelIndex &index)
         ui->spinPriority->setValue(unit->priority());
         ui->chkCompile->setChecked(unit->compile());
         ui->chkLink->setChecked(unit->link());
-        ui->chkCompileAsCPP->setChecked(unit->compileCpp());
         ui->chkOverrideBuildCommand->setChecked(unit->overrideBuildCmd());
         ui->txtBuildCommand->setPlainText(unit->buildCmd());
         ui->txtBuildCommand->setEnabled(ui->chkOverrideBuildCommand->isChecked());
@@ -198,15 +196,6 @@ void ProjectFilesWidget::on_chkLink_stateChanged(int)
     if(!unit)
         return;
     unit->setLink(ui->chkLink->isChecked());
-}
-
-
-void ProjectFilesWidget::on_chkCompileAsCPP_stateChanged(int )
-{
-    PProjectUnit unit = currentUnit();
-    if(!unit)
-        return;
-    unit->setCompileCpp(ui->chkCompileAsCPP->isChecked());
 }
 
 

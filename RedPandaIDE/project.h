@@ -206,7 +206,6 @@ public:
                                            EditorList* editorList,
                                            QFileSystemWatcher* fileSystemWatcher,
                                            const std::shared_ptr<ProjectTemplate> pTemplate,
-                                           bool useCpp,
                                            QObject *parent = nullptr);
 
     ~Project();
@@ -311,7 +310,7 @@ private:
     PProjectUnit internalAddUnit(const QString& inFileName,
                 PProjectModelNode parentNode);
 
-    bool assignTemplate(const std::shared_ptr<ProjectTemplate> aTemplate, bool useCpp);
+    bool assignTemplate(const std::shared_ptr<ProjectTemplate> aTemplate);
     void checkProjectFileForUpdate(SimpleIni& ini);
     void createFolderNodes();
     void createFileSystemFolderNodes();

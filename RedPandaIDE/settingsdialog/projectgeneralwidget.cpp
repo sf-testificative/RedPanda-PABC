@@ -34,13 +34,6 @@ ProjectGeneralWidget::ProjectGeneralWidget(const QString &name, const QString &g
     ui(new Ui::ProjectGeneralWidget)
 {
     ui->setupUi(this);
-    ui->cbType->addItems(
-                {
-                    "Win32 GUI",
-                    "Win32 Console",
-                    "Win32 Static Library",
-                    "Win32 DLL",
-                });
 }
 
 ProjectGeneralWidget::~ProjectGeneralWidget()
@@ -64,9 +57,6 @@ void ProjectGeneralWidget::doLoad()
 #else
     bool isMicroControllerProject = false;
 #endif
-    ui->cbType->setVisible(!isMicroControllerProject);
-    ui->cbDefaultCpp->setVisible(!isMicroControllerProject);
-    ui->cbSupportXPTheme->setVisible(!isMicroControllerProject);
     ui->grpIcon->setVisible(!isMicroControllerProject);
     ui->lblEncoding->setVisible(!isMicroControllerProject);
     ui->panelEncoding->setVisible(!isMicroControllerProject);
@@ -75,28 +65,8 @@ void ProjectGeneralWidget::doLoad()
     ui->txtFileName->setText(project->filename());
     ui->txtOutputFile->setText(project->outputFilename());
 
-    int srcCount=0,headerCount=0,resCount=0,otherCount=0, totalCount=0;
-    foreach (const PProjectUnit& unit, project->unitList()) {
-        switch(getFileType(unit->fileName())) {
-        case FileType::CSource:
-        case FileType::CppSource:
-            srcCount++;
-            break;
-        case FileType::CppHeader:
-        case FileType::CHeader:
-            headerCount++;
-            break;
-        case FileType::WindowsResourceSource:
-            resCount++;
-            break;
-        default:
-            otherCount++;
-        }
-        totalCount++;
-    }
-    ui->lblFiles->setText(tr("%1 files [ %2 sources, %3 headers, %4 resources, %5 other files ]")
-                          .arg(totalCount).arg(srcCount).arg(headerCount)
-                          .arg(resCount).arg(otherCount));
+    int totalCount = project->unitList().count();
+    ui->lblFiles->setText(tr("%1 files").arg(totalCount));
 
     QByteArray defaultEncoding = project->options().encoding;
     if (defaultEncoding == ENCODING_AUTO_DETECT
@@ -119,10 +89,6 @@ void ProjectGeneralWidget::doLoad()
         ui->cbEncodingDetail->setCurrentText(defaultEncoding);
     }
 
-    ui->cbType->setCurrentIndex(static_cast<int>(project->options().type));
-
-    ui->cbDefaultCpp->setChecked(project->options().isCpp);
-    ui->cbSupportXPTheme->setChecked(project->options().supportXPThemes);
     mIconPath = project->options().icon;
     QPixmap icon(mIconPath);
     refreshIcon();
@@ -141,11 +107,6 @@ void ProjectGeneralWidget::doSave()
         project->setEncoding(ui->cbEncoding->currentData().toByteArray());
     }
 
-    int row = std::max(0,ui->cbType->currentIndex());
-    project->options().type = static_cast<ProjectType>(row);
-
-    project->options().isCpp = ui->cbDefaultCpp->isChecked();
-    project->options().supportXPThemes = ui->cbSupportXPTheme->isChecked();
     if (mIconPath.isEmpty() || ui->lbIcon->pixmap(Qt::ReturnByValue).isNull()) {
         project->options().icon = "";
     } else {
@@ -233,14 +194,5 @@ void ProjectGeneralWidget::updateIcons(const QSize &)
 {
     pIconsManager->setIcon(ui->btnBrowse,IconsManager::ACTION_FILE_OPEN_FOLDER);
     pIconsManager->setIcon(ui->btnRemove, IconsManager::ACTION_MISC_CROSS);
-}
-
-
-void ProjectGeneralWidget::on_cbType_currentIndexChanged(int /*index*/)
-{
-    std::shared_ptr<Project> project = pMainWindow->project();
-    if (!project)
-        return;
-    ui->txtOutputFile->setText(project->outputFilename());
 }
 

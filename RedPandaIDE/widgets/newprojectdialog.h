@@ -37,9 +37,6 @@ public:
     QString getLocation();
     QString getProjectName();
     bool useAsDefaultProjectDir();
-    bool isCProject();
-    bool isCppProject();
-    bool makeDefaultLanguage();
 private slots:
     void updateView();
     void updateProjectLocation();

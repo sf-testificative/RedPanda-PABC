@@ -158,15 +158,9 @@ SOURCES += \
     settingsdialog/formatterpathwidget.cpp \
     settingsdialog/languageasmgenerationwidget.cpp \
 #    settingsdialog/languagecformatwidget.cpp \
-    settingsdialog/projectcompileparamaterswidget.cpp \
-    settingsdialog/projectcompilerwidget.cpp \
-    settingsdialog/projectdirectorieswidget.cpp \
-    settingsdialog/projectdllhostwidget.cpp \
     settingsdialog/projectfileswidget.cpp \
     settingsdialog/projectgeneralwidget.cpp \
-    settingsdialog/projectmakefilewidget.cpp \
     settingsdialog/projectoutputwidget.cpp \
-    settingsdialog/projectprecompilewidget.cpp \
     settingsdialog/toolsgeneralwidget.cpp \
     shortcutmanager.cpp \
     syntaxermanager.cpp \
@@ -280,15 +274,9 @@ HEADERS += \
     settingsdialog/formatterpathwidget.h \
     settingsdialog/languageasmgenerationwidget.h \
 #    settingsdialog/languagecformatwidget.h \
-    settingsdialog/projectcompileparamaterswidget.h \
-    settingsdialog/projectcompilerwidget.h \
-    settingsdialog/projectdirectorieswidget.h \
-    settingsdialog/projectdllhostwidget.h \
     settingsdialog/projectfileswidget.h \
     settingsdialog/projectgeneralwidget.h \
-    settingsdialog/projectmakefilewidget.h \
     settingsdialog/projectoutputwidget.h \
-    settingsdialog/projectprecompilewidget.h \
     settingsdialog/toolsgeneralwidget.h \
     shortcutmanager.h \
     syntaxermanager.h \
@@ -375,15 +363,9 @@ FORMS += \
     settingsdialog/formatterpathwidget.ui \
     settingsdialog/languageasmgenerationwidget.ui \
 #    settingsdialog/languagecformatwidget.ui \
-    settingsdialog/projectcompileparamaterswidget.ui \
-    settingsdialog/projectcompilerwidget.ui \
-    settingsdialog/projectdirectorieswidget.ui \
-    settingsdialog/projectdllhostwidget.ui \
     settingsdialog/projectfileswidget.ui \
     settingsdialog/projectgeneralwidget.ui \
-    settingsdialog/projectmakefilewidget.ui \
     settingsdialog/projectoutputwidget.ui \
-    settingsdialog/projectprecompilewidget.ui \
     settingsdialog/toolsgeneralwidget.ui \
     widgets/aboutdialog.ui \
     widgets/choosethemedialog.ui \
@@ -477,16 +459,13 @@ ENABLE_VCS {
 
 win32: {
     FORMS +=  \
-        settingsdialog/projectversioninfowidget.ui \
-    settingsdialog/environmentfileassociationwidget.ui
+        settingsdialog/environmentfileassociationwidget.ui
 
     HEADERS += \
-    settingsdialog/projectversioninfowidget.h \
     settingsdialog/environmentfileassociationwidget.h
 
     SOURCES += \
-    settingsdialog/environmentfileassociationwidget.cpp \
-    settingsdialog/projectversioninfowidget.cpp
+    settingsdialog/environmentfileassociationwidget.cpp
 }
 
 linux: {

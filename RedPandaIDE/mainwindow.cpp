@@ -5890,10 +5890,6 @@ void MainWindow::on_actionNew_Project_triggered()
 {
     NewProjectDialog dialog;
     if (dialog.exec() == QDialog::Accepted) {
-        if (dialog.makeDefaultLanguage()) {
-            pSettings->editor().setDefaultFileCpp(dialog.isCppProject());
-            pSettings->editor().save();
-        }
         if (dialog.useAsDefaultProjectDir()) {
             pSettings->dirs().setProjectDir(dialog.getLocation());
             pSettings->dirs().save();
@@ -5968,7 +5964,7 @@ void MainWindow::on_actionNew_Project_triggered()
         mProject = Project::create(s,dialog.getProjectName(),
                                              mEditorList,
                                              &mFileSystemWatcher,
-                                   dialog.getTemplate(),dialog.isCppProject());
+                                   dialog.getTemplate());
         if (!mProject) {
             QMessageBox::critical(this,
                                   tr("New project fail"),

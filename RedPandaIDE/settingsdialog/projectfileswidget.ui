@@ -100,13 +100,6 @@
         </widget>
        </item>
        <item>
-        <widget class="QCheckBox" name="chkCompileAsCPP">
-         <property name="text">
-          <string>Compile files as C++</string>
-         </property>
-        </widget>
-       </item>
-       <item>
         <widget class="QWidget" name="widget_2" native="true">
          <layout class="QHBoxLayout" name="horizontalLayout">
           <property name="leftMargin">
@@ -179,7 +172,6 @@
   <tabstop>spinPriority</tabstop>
   <tabstop>chkCompile</tabstop>
   <tabstop>chkLink</tabstop>
-  <tabstop>chkCompileAsCPP</tabstop>
   <tabstop>cbEncoding</tabstop>
   <tabstop>cbEncodingDetail</tabstop>
   <tabstop>chkOverrideBuildCommand</tabstop>

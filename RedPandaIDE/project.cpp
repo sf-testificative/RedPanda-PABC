@@ -74,7 +74,7 @@ std::shared_ptr<Project> Project::create(
         const QString &filename, const QString &name,
         EditorList *editorList, QFileSystemWatcher *fileSystemWatcher,
         const std::shared_ptr<ProjectTemplate> pTemplate,
-        bool useCpp,  QObject *parent)
+        QObject *parent)
 {
     std::shared_ptr<Project> project=std::make_shared<Project>(filename,
                                                                name,
@@ -85,7 +85,7 @@ std::shared_ptr<Project> Project::create(
     ini.SetValue("Project","filename", toByteArray(extractRelativePath(project->directory(),
                                                                        project->mFilename)));
     ini.SetValue("Project","name", toByteArray(project->mName));
-    if (!project->assignTemplate(pTemplate,useCpp))
+    if (!project->assignTemplate(pTemplate))
         return std::shared_ptr<Project>();
 
     project->mModified = true;
@@ -897,7 +897,7 @@ void Project::setCompilerSet(int compilerSetIndex)
     }
 }
 
-bool Project::assignTemplate(const std::shared_ptr<ProjectTemplate> aTemplate, bool useCpp)
+bool Project::assignTemplate(const std::shared_ptr<ProjectTemplate> aTemplate)
 {
     if (!aTemplate) {
         return false;
@@ -908,7 +908,6 @@ bool Project::assignTemplate(const std::shared_ptr<ProjectTemplate> aTemplate, b
     rebuildNodes();
     mOptions = aTemplate->options();
     mOptions.compilerSet = pSettings->compilerSets().defaultIndex();
-    mOptions.isCpp = useCpp;
     updateCompilerSetting();
     mOptions.icon = aTemplate->icon();
 

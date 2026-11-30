@@ -53,7 +53,6 @@ private slots:
     void on_spinPriority_valueChanged(int arg1);
     void on_chkCompile_stateChanged(int arg1);
     void on_chkLink_stateChanged(int arg1);
-    void on_chkCompileAsCPP_stateChanged(int arg1);
     void on_chkOverrideBuildCommand_stateChanged(int arg1);
     void on_txtBuildCommand_textChanged();
     void on_cbEncoding_currentTextChanged(const QString &arg1);

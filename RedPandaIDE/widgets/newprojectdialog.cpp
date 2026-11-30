@@ -98,21 +98,6 @@ bool NewProjectDialog::useAsDefaultProjectDir()
     return ui->chkAsDefaultLocation->isChecked();
 }
 
-bool NewProjectDialog::isCProject()
-{
-    return ui->rdCProject->isChecked();
-}
-
-bool NewProjectDialog::isCppProject()
-{
-    return ui->rdCppProject->isChecked();
-}
-
-bool NewProjectDialog::makeDefaultLanguage()
-{
-    return ui->chkMakeDefaultLanguage->isChecked();
-}
-
 void NewProjectDialog::addTemplate(const QString &filename)
 {
     if (!QFile(filename).exists())
@@ -244,18 +229,6 @@ void NewProjectDialog::on_lstTemplates_currentItemChanged(QListWidgetItem *curre
         int index = current->data(Qt::UserRole).toInt();
         PProjectTemplate t = mTemplates[index];
         ui->lblDescription->setText(t->description());
-        if (t->options().isCpp) {
-            ui->rdCProject->setEnabled(false);
-            ui->rdCppProject->setChecked(true);
-        } else {
-            ui->rdCProject->setEnabled(true);
-            ui->rdCProject->setChecked(true);
-            if (pSettings->editor().defaultFileCpp()) {
-                ui->rdCppProject->setChecked(true);
-            } else {
-                ui->rdCProject->setChecked(true);
-            }
-        }
         if (t->iconInfo().isEmpty()) {
             ui->panelIconInfo->setVisible(false);
         } else {
@@ -264,9 +237,6 @@ void NewProjectDialog::on_lstTemplates_currentItemChanged(QListWidgetItem *curre
         }
     } else {
         ui->lblDescription->setText("");
-        ui->rdCProject->setChecked(false);
-        ui->rdCppProject->setChecked(false);
-        ui->chkMakeDefaultLanguage->setChecked(false);
         ui->panelIconInfo->setVisible(false);
     }
     ui->buttonBox->button(QDialogButtonBox::Ok)->setEnabled(
