@@ -99,8 +99,13 @@ pabcnet.path = $${PREFIX}/share/$${APP_NAME}/PascalABCNETLinux
 
 INSTALLS += pabcnet
 
-win32: {
-INCLUDEPATH += "C:/zmq/include"
+pabcnet_tooling.files = $$files(pascalabcnet/*, true)
+pabcnet_tooling.path = $${PREFIX}/share/$${APP_NAME}/pascalabcnet
 
-LIBS += "C:/zmq/lib/libzmq-v142-mt-4_3_5.lib"
-}
+INSTALLS += pabcnet_tooling
+
+# win32: {
+# INCLUDEPATH += "C:/zmq/include"
+#
+# LIBS += "C:/zmq/lib/libzmq-v142-mt-4_3_5.lib"
+# }

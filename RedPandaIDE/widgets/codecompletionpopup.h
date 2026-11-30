@@ -20,8 +20,10 @@
 #include <QListView>
 #include <QWidget>
 #include <QStyledItemDelegate>
+#include <QVector>
 #include "parser/cppparser.h"
 #include "codecompletionlistview.h"
+#include "../common.h"
 
 class ColorSchemeItem;
 class CodeCompletionListModel : public QAbstractListModel {
@@ -45,7 +47,8 @@ enum class CodeCompletionType {
     Namespaces,
     Types,
     Macros,
-    KeywordsOnly
+    KeywordsOnly,
+    Lsp
 };
 
 class CodeCompletionListItemDelegate: public QStyledItemDelegate {
@@ -100,6 +103,7 @@ public:
                        int line,
                        CodeCompletionType completionType,
                        const QSet<QString>& customKeywords);
+    void setExternalItems(const QVector<IntelliCompletionItem>& items);
     bool search(const QString& memberPhrase, bool autoHideOnSingleResult);
 
     PStatement selectedStatement();

@@ -72,12 +72,12 @@ void ProgramRunner::run(
     }
     ExecutableRunner * execRunner;
 #ifdef Q_OS_LINUX
-    QString monoPath;
+    QString dotnetPath;
     if (QString(filename).endsWith(".exe", Qt::CaseInsensitive)) {
-        monoPath = QStandardPaths::findExecutable("mono");
-        if (monoPath.isEmpty()) {
-            QMessageBox::critical(pMainWindow, tr("Mono not found"),
-                                  tr("Mono runtime is required to run this program."));
+        dotnetPath = QStandardPaths::findExecutable("dotnet");
+        if (dotnetPath.isEmpty()) {
+            QMessageBox::critical(pMainWindow, tr(".NET runtime not found"),
+                                  tr("The .NET 10 runtime (dotnet) is required to run this program."));
             return;
         }
     }
@@ -127,8 +127,8 @@ void ProgramRunner::run(
 #endif
         QStringList exeAndArgs;
 #ifdef Q_OS_LINUX
-        if (!monoPath.isEmpty())
-            exeAndArgs << monoPath;
+        if (!dotnetPath.isEmpty())
+            exeAndArgs << dotnetPath;
 #endif
         exeAndArgs << localizePath(filename) << parseArgumentsWithoutVariables(arguments);
         if (consoleFlag!=0) {
@@ -171,8 +171,8 @@ void ProgramRunner::run(
     } else {
         //delete when thread finished
 #ifdef Q_OS_LINUX
-        if (!monoPath.isEmpty()) {
-            execRunner = new ExecutableRunner(monoPath, QStringList{localizePath(filename)} + parseArgumentsWithoutVariables(arguments), workDir);
+        if (!dotnetPath.isEmpty()) {
+            execRunner = new ExecutableRunner(dotnetPath, QStringList{localizePath(filename)} + parseArgumentsWithoutVariables(arguments), workDir);
         } else
 #endif
         execRunner = new ExecutableRunner(filename, parseArgumentsWithoutVariables(arguments), workDir);
@@ -219,9 +219,9 @@ void ProgramRunner::doRunProblem(const QString &filename, const QString &argumen
     QStringList actualArgs = parseArgumentsWithoutVariables(arguments);
 #ifdef Q_OS_LINUX
     if (actualFilename.endsWith(".exe", Qt::CaseInsensitive)) {
-        QString monoPath = QStandardPaths::findExecutable("mono");
-        if (!monoPath.isEmpty()) {
-            actualFilename = monoPath;
+        QString dotnetPath = QStandardPaths::findExecutable("dotnet");
+        if (!dotnetPath.isEmpty()) {
+            actualFilename = dotnetPath;
             actualArgs.prepend(filename);
         }
     }

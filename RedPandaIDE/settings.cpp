@@ -3706,12 +3706,22 @@ bool Settings::Compiler::getDebugMode() const{
     return mDebugMode;
 }
 
+QString Settings::Compiler::getToolingPath() const{
+    return mToolingPath;
+}
+
+void Settings::Compiler::setToolingPath(const QString& path){
+    mToolingPath = path;
+}
+
 void Settings::Compiler::doSave(){
     saveValue("debugMode", mDebugMode);
+    saveValue("pascalabcnet_tooling_path", mToolingPath);
 }
 
 void Settings::Compiler::doLoad(){
     mDebugMode = boolValue("debugMode", false);
+    mToolingPath = stringValue("pascalabcnet_tooling_path", "");
 }
 
 Settings::Environment::Environment(Settings *settings):_Base(settings, SETTING_ENVIRONMENT)

@@ -706,11 +706,14 @@ public:
     };
 
     class Compiler: public _Base{
-        bool mDebugMode;
+        bool mDebugMode = false;
+        QString mToolingPath;
     public:
         explicit Compiler(Settings* settings);
         void setDebugMode(int);
         bool getDebugMode() const;
+        QString getToolingPath() const;
+        void setToolingPath(const QString& path);
     signals:
         void debugStateSend(int);
     protected:

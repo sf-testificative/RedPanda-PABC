@@ -292,6 +292,7 @@ private:
     QuoteStatus getQuoteStatus();
 
     void showCompletion(const QString& preWord, bool autoComplete, CodeCompletionType type);
+    void showLspCompletion(const QString& preWord, bool autoComplete);
     void showHeaderCompletion(bool autoComplete, bool forceShow=false);
 
     void initAutoBackup();
@@ -382,6 +383,7 @@ private:
     QTimer mTooltipTimer;
     int mHoverModifiedLine;
     int mWheelAccumulatedDelta;
+    bool mIntelliBusy = false;
     QMap<QString,StatementKind> mIdentCache;
     qint64 mLastFocusOutTime;
 

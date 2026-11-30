@@ -160,6 +160,10 @@ Editor::Editor(QWidget *parent, const QString& filename,
 
     connect(this,&QSynEdit::statusChanged,this,&Editor::onStatusChanged);
 
+    connect(this, &QSynEdit::changeForIntelli, this, [this](const QString& text) {
+        IntelliSenseManager::instance().didChange(mFilename, text);
+    });
+
     if (mParentPageControl)
         connect(this,&QSynEdit::gutterClicked,this,&Editor::onGutterClicked);
 
@@ -245,6 +249,7 @@ Editor::Editor(QWidget *parent, const QString& filename,
 
 Editor::~Editor() {
     //qDebug()<<"editor "<<mFilename<<" deleted";
+    IntelliSenseManager::instance().didClose(mFilename);
     cleanAutoBackup();
 }
 
@@ -303,6 +308,8 @@ void Editor::loadFile(QString filename) {
     }
     reparseTodo();
     saveAutoBackup();
+
+    IntelliSenseManager::instance().didChange(mFilename, text());
 }
 
 void Editor::saveFile(QString filename) {
@@ -533,6 +540,7 @@ bool Editor::saveAs(const QString &name, bool fromProject){
 
     initAutoBackup();
 
+    IntelliSenseManager::instance().didClose(oldName);
     IntelliSenseManager::instance().didOpen(newName, this);
     return true;
 }
@@ -1061,7 +1069,10 @@ void Editor::keyPressEvent(QKeyEvent *event)
                 //show keywords
                 //pMainWindow->logToolsOutput("Hatsune Miku" + QString::fromStdString(std::to_string(rand())));
                 processCommand(QSynedit::EditCommand::Char,ch,nullptr);
-                showCompletion("",false,CodeCompletionType::KeywordsOnly);
+                showCompletion("",false,
+                               mFilename.endsWith(".pas", Qt::CaseInsensitive)
+                               ? CodeCompletionType::Lsp
+                               : CodeCompletionType::KeywordsOnly);
                 handled=true;
                 return;
             }
@@ -1547,7 +1558,10 @@ void Editor::inputMethodEvent(QInputMethodEvent *event)
                         return;
                     }
                 }
-                showCompletion("",false,CodeCompletionType::Normal);
+                showCompletion("",false,
+                               mFilename.endsWith(".pas", Qt::CaseInsensitive)
+                               ? CodeCompletionType::Lsp
+                               : CodeCompletionType::Normal);
                 return;
             }
         }
@@ -2066,8 +2080,17 @@ void Editor::onTooltipTimer()
     qDebug() << p.line << ' ' << p.ch;
     TipType reason = getTipType(pos,p);
 
-    if (mFilename.endsWith(".pas")) {
-        QString result = IntelliSenseManager::instance().callIntelli(p, mFilename, "hover")[0];
+    if (mFilename.endsWith(".pas", Qt::CaseInsensitive)) {
+        if (reason != TipType::Identifier && reason != TipType::Keyword)
+            return;
+        if (p.line < 1 || p.ch < 1)
+            return;
+
+        QString result = IntelliSenseManager::instance().hover(p, mFilename);
+        if (result.isEmpty()) {
+            QToolTip::hideText();
+            return;
+        }
 
         QStringList lines = result.split('\n');
 
@@ -2376,6 +2399,8 @@ void Editor::showCodeCompletion()
         } else {
             showCompletion("",true,CodeCompletionType::Normal);
         }
+    } else if (mFilename.endsWith(".pas", Qt::CaseInsensitive)) {
+        showCompletion("",true,CodeCompletionType::Lsp);
     } else {
         showCompletion("",true,CodeCompletionType::KeywordsOnly);
     }
@@ -3136,6 +3161,14 @@ bool Editor::handleCodeCompletion(QChar key)
 {
     if (!mCompletionPopup->isEnabled())
         return false;
+    if (!mParser && mFilename.endsWith(".pas", Qt::CaseInsensitive)) {
+        if (key == '.') {
+            processCommand(QSynedit::EditCommand::Char, key);
+            showCompletion("", false, CodeCompletionType::Lsp);
+            return true;
+        }
+        return false;
+    }
     if (mParser) {
         switch(key.unicode()) {
         case '.':
@@ -3498,6 +3531,10 @@ void Editor::showCompletion(const QString& preWord,bool autoComplete, CodeComple
     }
     if (!pSettings->codeCompletion().enabled())
         return;
+    if (type == CodeCompletionType::Lsp) {
+        showLspCompletion(preWord, autoComplete);
+        return;
+    }
     if (type==CodeCompletionType::KeywordsOnly) {
     } else {
         if (!mParser || !mParser->enabled())
@@ -3544,15 +3581,6 @@ void Editor::showCompletion(const QString& preWord,bool autoComplete, CodeComple
         }
     }
     QStringList completions;
-    if (mFilename.endsWith(".pas")) {
-        if (word.endsWith(".")) {
-            //pMainWindow->logToolsOutput(word + "; oo ee oo ");
-            qDebug() << "oo ee oo";
-            completions << IntelliSenseManager::instance().callIntelli(QSynedit::BufferCoord{caretX(), caretY()}, mFilename, "completion");
-        } else {
-            return;
-        }
-    }
 
     // Scan the current function body
     QSet<QString> keywords;
@@ -3692,6 +3720,84 @@ void Editor::showCompletion(const QString& preWord,bool autoComplete, CodeComple
 
     // Filter the whole statement list
     if (mCompletionPopup->search(word, autoComplete)) { //only one suggestion and it's not input while typing
+        completionInsert(pSettings->codeCompletion().appendFunc());
+    }
+}
+
+void Editor::showLspCompletion(const QString& preWord, bool autoComplete)
+{
+    if (mCompletionPopup->isVisible())
+        return;
+    if (mIntelliBusy)
+        return;
+
+    QString token;
+    QSynedit::PTokenAttribute attr;
+    if (getTokenAttriAtRowCol(QSynedit::BufferCoord{caretX() - 1, caretY()}, token, attr)) {
+        if (attr && (attr->tokenType() == QSynedit::TokenType::String
+                     || attr->tokenType() == QSynedit::TokenType::Character
+                     || attr->tokenType() == QSynedit::TokenType::Comment))
+            return;
+    }
+
+    QSynedit::BufferCoord wordBegin, wordEnd;
+    QString word = getWordAtPosition(this, caretXY(), wordBegin, wordEnd,
+                                     WordPurpose::wpKeywords);
+    const int dotPos = word.lastIndexOf('.');
+    const QString prefix = (dotPos >= 0) ? word.mid(dotPos + 1) : word;
+
+    mIntelliBusy = true;
+    QVector<IntelliCompletionItem> items =
+            IntelliSenseManager::instance().completion(caretXY(), mFilename);
+    mIntelliBusy = false;
+
+    if (items.isEmpty())
+        return;
+
+    mCompletionPopup->setRecordUsage(pSettings->codeCompletion().recordUsage());
+    mCompletionPopup->setSortByScope(pSettings->codeCompletion().sortByScope());
+    mCompletionPopup->setShowKeywords(pSettings->codeCompletion().showKeywords());
+    mCompletionPopup->setShowCodeSnippets(false);
+    mCompletionPopup->setHideSymbolsStartWithUnderline(
+                pSettings->codeCompletion().hideSymbolsStartsWithUnderLine());
+    mCompletionPopup->setHideSymbolsStartWithTwoUnderline(
+                pSettings->codeCompletion().hideSymbolsStartsWithTwoUnderLine());
+    mCompletionPopup->setIgnoreCase(pSettings->codeCompletion().ignoreCase());
+    mCompletionPopup->setExternalItems(items);
+
+    QSize popSize = calcCompletionPopupSize();
+    mCompletionPopup->resize(popSize);
+
+    QPoint popupPos = mapToGlobal(displayCoordToPixels(displayXY()));
+    QSize desktopSize = screen()->virtualSize();
+    if (desktopSize.height() - popupPos.y() < mCompletionPopup->height()
+            && popupPos.y() > mCompletionPopup->height())
+        popupPos -= QPoint(0, mCompletionPopup->height() + 2);
+    else
+        popupPos += QPoint(0, textHeight() + 2);
+
+    if (desktopSize.width() - popupPos.x() < mCompletionPopup->width()) {
+        popupPos.setX(std::max(0, desktopSize.width() - mCompletionPopup->width()) - 10);
+    }
+
+    mCompletionPopup->move(popupPos);
+
+    mCompletionPopup->setFont(font());
+    mCompletionPopup->setLineHeightFactor(pSettings->editor().lineSpacing());
+    mCompletionPopup->setKeypressedCallback([this](QKeyEvent* event) -> bool {
+        return onCompletionKeyPressed(event);
+    });
+    mCompletionPopup->setParser(nullptr);
+    mCompletionPopup->setCurrentScope(nullptr);
+
+    pMainWindow->functionTip()->hide();
+    mCompletionPopup->show();
+
+    mCompletionPopup->prepareSearch(preWord, QStringList(), QString(),
+                                    QStringList(), mFilename, caretY(),
+                                    CodeCompletionType::Lsp, QSet<QString>());
+
+    if (mCompletionPopup->search(prefix, autoComplete)) {
         completionInsert(pSettings->codeCompletion().appendFunc());
     }
 }
@@ -4103,7 +4209,7 @@ bool Editor::onCompletionInputMethod(QInputMethodEvent *event)
     if (!mCompletionPopup->isVisible())
         return processed;
     QString s=event->commitString();
-    if (mParser && !s.isEmpty()) {
+    if ((mParser || mFilename.endsWith(".pas", Qt::CaseInsensitive)) && !s.isEmpty()) {
         QString phrase = getWordForCompletionSearch(caretXY(),mCompletionPopup->memberOperator()=="::");
         mCompletionPopup->search(phrase, false);
         return true;

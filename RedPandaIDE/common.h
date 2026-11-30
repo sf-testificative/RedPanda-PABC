@@ -47,4 +47,12 @@ typedef std::shared_ptr<CompileIssue> PCompileIssue;
 
 Q_DECLARE_METATYPE(PCompileIssue);
 
+struct IntelliCompletionItem {
+    QString label;
+    QString insertText;
+    QString detail;
+    QString documentation;
+    int kind = 0;
+};
+
 #endif // COMMON_H

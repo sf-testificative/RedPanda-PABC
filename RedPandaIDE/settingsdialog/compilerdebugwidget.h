@@ -23,6 +23,7 @@ protected:
     void doSave() override;
 private slots:
     void on_debugMode_stateChanged(int arg1);
+    void on_btnBrowse_clicked();
 };
 
 #endif // COMPILERDEBUGWIDGET_H

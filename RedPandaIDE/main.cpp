@@ -290,13 +290,6 @@ int main(int argc, char *argv[])
 #endif
 
     QApplication app(argc, argv);
-    // START THE PABCNET COMPILER
-    ExternalCompilerManager::instance().startCompiler();
-    ExternalCompilerManager::instance().scheduleRestart(90000);
-
-    // START THE INTELLI SENSE
-    IntelliSenseManager::instance().startIntelli();
-    IntelliSenseManager::instance().connectEvents();
 
     app.setAttribute(Qt::AA_UseHighDpiPixmaps);
 
@@ -398,6 +391,7 @@ int main(int argc, char *argv[])
         pSettings = settings.get();
         qDebug() << pSettings->filename();
         pSettings->load();
+
         if (firstRun) {
             //set theme
             setTheme("default");
@@ -438,6 +432,14 @@ int main(int argc, char *argv[])
         if (mainWindow.screen())
             setScreenDPI(mainWindow.screen()->logicalDotsPerInch());
         mainWindow.show();
+
+        // START THE PABCNET COMPILER
+        ExternalCompilerManager::instance().startCompiler();
+
+        // START THE INTELLI SENSE
+        IntelliSenseManager::instance().startIntelli();
+        IntelliSenseManager::instance().connectEvents();
+
         if (app.arguments().count()>1) {
             QStringList filesToOpen = app.arguments();
             filesToOpen.pop_front();

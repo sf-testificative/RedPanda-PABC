@@ -1167,6 +1167,7 @@ void MainWindow::onFileSaved(const QString &path, bool inProject)
     Q_UNUSED(path);
     Q_UNUSED(inProject);
 #endif
+    IntelliSenseManager::instance().didSave(path);
     //updateForEncodingInfo();
 }
 
@@ -2140,6 +2141,8 @@ static QString pascalOutputFileName(const QString& sourceFileName)
 
 bool MainWindow::compile()
 {
+    if (ExternalCompilerManager::instance().compiling())
+        return false;
     mProgramRunner->stopPausing();
     Editor * editor = mEditorList->getEditor();
     if (!editor)
@@ -2158,7 +2161,6 @@ bool MainWindow::compile()
     mProgramRunner->setCompiling(true);
     ExternalCompilerManager::instance().setDebugMode(pSettings->compiler().getDebugMode() ? 1 : 0);
     ExternalCompilerManager::instance().compile(editor->filename());
-    mProgramRunner->setCompiling(false);
     updateCompileActions();
     updateAppTitle();
     return true;
@@ -5413,9 +5415,18 @@ void MainWindow::onCompileFinished(QString filename, bool isCheckSyntax)
 {
     Q_UNUSED(filename);
     Q_UNUSED(isCheckSyntax);
+    mProgramRunner->setCompiling(false);
     if (mQuitting) {
         mCompileSuccessionTask = nullptr;
         return;
+    }
+
+    if (mCompileSuccessionTask) {
+        const QString outputFile = ExternalCompilerManager::instance().lastOutputFile();
+        if (!outputFile.isEmpty()) {
+            mCompileSuccessionTask->execName = outputFile;
+            mCompileSuccessionTask->isExecutable = true;
+        }
     }
 
     // Update tab caption

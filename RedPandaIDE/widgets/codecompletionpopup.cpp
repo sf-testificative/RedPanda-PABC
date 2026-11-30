@@ -109,6 +109,9 @@ void CodeCompletionPopup::prepareSearch(
         mIncludedFiles.clear();
         getKeywordCompletionFor(customKeywords);
         break;
+    case CodeCompletionType::Lsp:
+        mIncludedFiles.clear();
+        break;
     case CodeCompletionType::Macros:
         mIncludedFiles = mParser->getIncludedFiles(filename);
         getMacroCompletionList(filename, line);
@@ -118,6 +121,60 @@ void CodeCompletionPopup::prepareSearch(
         getCompletionFor(ownerExpression,memberOperator,memberExpression, filename,line, customKeywords);
     }
     setCursor(oldCursor);
+}
+
+void CodeCompletionPopup::setExternalItems(const QVector<IntelliCompletionItem>& items)
+{
+    QMutexLocker locker(&mMutex);
+    mFullCompletionStatementList.clear();
+    mAddedStatements.clear();
+
+    static const auto statementKindForLspKind = [](int kind) {
+        switch (kind) {
+        case 2:
+        case 3:
+            return StatementKind::Function;
+        case 4:
+            return StatementKind::Constructor;
+        case 5:
+        case 6:
+        case 10:
+            return StatementKind::Variable;
+        case 7:
+        case 22:
+            return StatementKind::Class;
+        case 8:
+            return StatementKind::Typedef;
+        case 9:
+        case 11:
+            return StatementKind::Namespace;
+        case 13:
+        case 20:
+        case 21:
+            return StatementKind::Enum;
+        case 24:
+            return StatementKind::Operator;
+        default:
+            return StatementKind::Keyword;
+        }
+    };
+
+    for (const IntelliCompletionItem& item : items) {
+        if (item.label.isEmpty() || mAddedStatements.contains(item.label))
+            continue;
+        mAddedStatements.insert(item.label);
+
+        PStatement statement = std::make_shared<Statement>();
+        statement->command = item.insertText.isEmpty() ? item.label
+                                                       : item.insertText;
+        statement->fullName = item.label;
+        statement->type = item.detail;
+        statement->value = item.insertText;
+        statement->args = QString();
+        statement->kind = statementKindForLspKind(item.kind);
+        statement->usageCount = -1;
+        mFullCompletionStatementList.append(statement);
+    }
 }
 
 bool CodeCompletionPopup::search(const QString &memberPhrase, bool autoHideOnSingleResult)
